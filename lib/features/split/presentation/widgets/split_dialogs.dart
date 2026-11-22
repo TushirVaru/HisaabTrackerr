@@ -703,7 +703,7 @@ class _GroupInviteSheetState extends ConsumerState<_GroupInviteSheet> {
         AppNotificationBanner.show(
           context,
           title: 'Invite Sent',
-          message: 'Prepared invite email for $email!',
+          message: 'Invite sent to $email in background!',
           icon: Icons.mark_email_read_outlined,
           accentColor: AppColors.income,
         );

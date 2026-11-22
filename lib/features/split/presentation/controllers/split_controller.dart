@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/services/email_notification_service.dart';
 import '../../../../core/supabase/supabase_client.dart';
 import '../../domain/entities/split_models.dart';
 
@@ -257,13 +257,17 @@ class SplitController extends Notifier<SplitActionState> {
     }
 
     try {
-      if (await canLaunchUrl(mailtoUri)) {
-        await launchUrl(mailtoUri, mode: LaunchMode.externalApplication);
-      }
-      state = SplitActionState(successMessage: 'Invite email prepared for $email');
+      await EmailNotificationService.instance.sendInviteEmail(
+        toEmail: email,
+        groupName: groupName,
+        inviteCode: inviteCode,
+        friendName: friendName,
+        senderName: senderName,
+      );
+      state = SplitActionState(successMessage: 'Invite email sent to $email in background');
       return true;
     } catch (e) {
-      state = SplitActionState(error: 'Could not launch email app: $e');
+      state = SplitActionState(error: 'Could not send background email: $e');
       return false;
     }
   }
@@ -413,12 +417,15 @@ class SplitController extends Notifier<SplitActionState> {
           final groupRes = await client.from('split_groups').select('name').eq('id', groupId).maybeSingle();
           final groupName = groupRes?['name']?.toString() ?? 'Group';
 
-          final membersRes = await client.from('split_group_members').select('user_id').eq('group_id', groupId);
+          final membersRes = await client.from('split_group_members').select('user_id, invited_email, placeholder_name').eq('group_id', groupId);
           final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Someone';
           final formattedAmount = (total / 100).toStringAsFixed(2);
 
           for (final m in membersRes as List) {
             final memberUserId = m['user_id']?.toString();
+            final invitedEmail = m['invited_email']?.toString();
+
+            // 1. In-app notification
             if (memberUserId != null && memberUserId.isNotEmpty && memberUserId != user?.id) {
               await client.from('notifications').insert({
                 'user_id': memberUserId,
@@ -428,6 +435,26 @@ class SplitController extends Notifier<SplitActionState> {
                 'route': '/split',
                 'data': {'group_id': groupId, 'expense_id': savedId},
               });
+            }
+
+            // 2. Automatic background email (never opens mail app)
+            String? targetEmail = invitedEmail;
+            if (targetEmail == null && memberUserId != null) {
+              try {
+                final profRes = await client.from('profiles').select('email').eq('id', memberUserId).maybeSingle();
+                targetEmail = profRes?['email']?.toString();
+              } catch (_) {}
+            }
+
+            if (targetEmail != null && targetEmail.isNotEmpty && targetEmail != user?.email) {
+              EmailNotificationService.instance.sendExpenseEmail(
+                toEmail: targetEmail,
+                groupName: groupName,
+                description: description,
+                totalPaise: total,
+                currency: currency,
+                payerName: senderName,
+              );
             }
           }
         } catch (_) {}
@@ -514,14 +541,15 @@ class SplitController extends Notifier<SplitActionState> {
           final groupRes = await client.from('split_groups').select('name').eq('id', groupId).maybeSingle();
           final groupName = groupRes?['name']?.toString() ?? 'Group';
 
-          final toMemberRes = await client.from('split_group_members').select('user_id').eq('id', toMember).maybeSingle();
+          final toMemberRes = await client.from('split_group_members').select('user_id, invited_email, placeholder_name').eq('id', toMember).maybeSingle();
           final recipientUserId = toMemberRes?['user_id']?.toString();
+          final recipientEmail = toMemberRes?['invited_email']?.toString();
 
           final fromMemberRes = await client.from('split_group_members').select('placeholder_name, user_id').eq('id', fromMember).maybeSingle();
           final senderName = fromMemberRes?['placeholder_name'] ?? user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Member';
+          final formattedAmount = (amount / 100).toStringAsFixed(2);
 
           if (recipientUserId != null && recipientUserId.isNotEmpty && recipientUserId != user?.id) {
-            final formattedAmount = (amount / 100).toStringAsFixed(2);
             await client.from('notifications').insert({
               'user_id': recipientUserId,
               'module': 'split',
@@ -530,6 +558,26 @@ class SplitController extends Notifier<SplitActionState> {
               'route': '/split',
               'data': {'group_id': groupId, 'settlement_id': settlementId},
             });
+          }
+
+          // Automatic background email notification
+          String? targetEmail = recipientEmail;
+          if (targetEmail == null && recipientUserId != null) {
+            try {
+              final profRes = await client.from('profiles').select('email').eq('id', recipientUserId).maybeSingle();
+              targetEmail = profRes?['email']?.toString();
+            } catch (_) {}
+          }
+
+          if (targetEmail != null && targetEmail.isNotEmpty && targetEmail != user?.email) {
+            EmailNotificationService.instance.sendSettlementEmail(
+              toEmail: targetEmail,
+              groupName: groupName,
+              fromName: senderName,
+              amountPaise: amount,
+              currency: currency,
+              method: method,
+            );
           }
         } catch (_) {}
 

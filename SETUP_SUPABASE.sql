@@ -163,6 +163,20 @@ CREATE TABLE IF NOT EXISTS public.notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 12. SPLIT EMAIL QUEUE & LOGS (Automatic background delivery)
+CREATE TABLE IF NOT EXISTS public.split_email_queue (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    to_email TEXT NOT NULL,
+    recipient_name TEXT,
+    subject TEXT NOT NULL,
+    body_html TEXT NOT NULL,
+    body_text TEXT,
+    event_type TEXT NOT NULL DEFAULT 'general',
+    status TEXT NOT NULL DEFAULT 'sent',
+    sent_at TIMESTAMPTZ DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- 12. PARTY MODULE TABLES
 CREATE TABLE IF NOT EXISTS public.party_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -339,6 +353,10 @@ BEGIN
     END;
     BEGIN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+    BEGIN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.split_email_queue;
     EXCEPTION WHEN duplicate_object THEN NULL;
     END;
 END;
