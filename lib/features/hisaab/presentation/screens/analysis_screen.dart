@@ -1,13 +1,17 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
-import '../../domain/entities/record.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/category.dart';
-import '../controllers/records_controller.dart';
+import '../../domain/entities/record.dart';
 import '../controllers/categories_controller.dart';
+import '../controllers/records_controller.dart';
+import '../widgets/hisaab_export_dialog.dart';
 
-/// Analysis screen following MyMoney style
+/// Analysis Screen matching Screenshot 8 in Futuristic Dark Cyberpunk UI
 class AnalysisScreen extends ConsumerStatefulWidget {
   const AnalysisScreen({super.key});
 
@@ -23,8 +27,18 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      ref.read(recordsControllerProvider.notifier).loadRecords();
-      ref.read(categoriesControllerProvider.notifier).loadCategories();
+      _refresh();
+    });
+  }
+
+  void _refresh() {
+    ref.read(recordsControllerProvider.notifier).loadRecords();
+    ref.read(categoriesControllerProvider.notifier).loadCategories();
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
     });
   }
 
@@ -33,134 +47,168 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
     final recordsState = ref.watch(recordsControllerProvider);
     final categoriesState = ref.watch(categoriesControllerProvider);
 
+    // Filter records for the selected month and viewMode
+    final monthRecords = recordsState.records.where((r) {
+      final matchesMonth = r.date.year == _selectedMonth.year && r.date.month == _selectedMonth.month;
+      final matchesType = _viewMode == 'expense' ? r.isDebit : r.isCredit;
+      return matchesMonth && matchesType;
+    }).toList();
+
+    // Group totals by category
+    final categoryTotals = <int?, double>{};
+    double totalAmount = 0;
+    for (final r in monthRecords) {
+      final amt = r.amountInRupees;
+      totalAmount += amt;
+      categoryTotals[r.categoryId] = (categoryTotals[r.categoryId] ?? 0) + amt;
+    }
+
+    final sortedCatIds = categoryTotals.keys.toList()
+      ..sort((a, b) => (categoryTotals[b] ?? 0).compareTo(categoryTotals[a] ?? 0));
+
+    final allCategories = [
+      ...categoriesState.expenseCategories,
+      ...categoriesState.incomeCategories,
+    ];
+
     return Scaffold(
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        title: const Text('Analysis'),
+        backgroundColor: AppColors.bar,
+        elevation: 0,
+        title: Text(
+          'Analysis',
+          style: GoogleFonts.orbitron(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.text,
+            letterSpacing: 0.5,
+          ),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.calendar_today),
-            onPressed: _showMonthPicker,
+            icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.expense),
+            tooltip: 'Export Report',
+            onPressed: () => showHisaabExportOrBackupModal(context, ref),
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
+            tooltip: 'Refresh',
+            onPressed: _refresh,
           ),
         ],
       ),
       body: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 80),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Month selector
-            _buildMonthSelector(),
+            // Month Selector
+            _buildMonthNavigator(),
 
-            // Total expense/income card
-            _buildTotalCard(recordsState),
+            // Expense Breakdown vs Income Breakdown Toggle (Screenshot 8)
+            _buildBreakdownToggle(),
 
-            // Toggle between expense and income
-            _buildViewToggle(),
+            // Donut Chart Card (Screenshot 8)
+            _buildDonutChartCard(totalAmount, categoryTotals, allCategories),
 
-            // Pie chart (placeholder)
-            _buildPieChart(recordsState, categoriesState),
+            // Category Breakdown List Header (Screenshot 8)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 16, AppSpacing.md, 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Category Breakdown (${sortedCatIds.length})',
+                    style: GoogleFonts.orbitron(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    'Total: ₹${totalAmount.toStringAsFixed(2)}',
+                    style: GoogleFonts.orbitron(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: _viewMode == 'expense' ? AppColors.expense : AppColors.income,
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-            // Category breakdown list
-            _buildCategoryBreakdown(recordsState, categoriesState),
+            if (sortedCatIds.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Text(
+                    'No transactions recorded for this month.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              ...sortedCatIds.map((catId) {
+                final catAmount = categoryTotals[catId] ?? 0;
+                final percent = totalAmount > 0 ? (catAmount / totalAmount) : 0.0;
+                final foundCat = allCategories.where((c) => c.id == catId);
+                final catName = foundCat.isNotEmpty
+                    ? foundCat.first.name
+                    : (catId == null ? 'Uncategorized' : 'Other');
+                final catColor = _getCategoryColor(foundCat.isNotEmpty ? foundCat.first : null);
 
-            const SizedBox(height: 24),
+                return _buildCategoryBreakdownItem(catName, catAmount, percent, catColor);
+              }),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMonthSelector() {
+  Widget _buildMonthNavigator() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left),
-            onPressed: () {
-              setState(() {
-                _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1);
-              });
-            },
+            icon: const Icon(Icons.chevron_left_rounded, color: AppColors.accent),
+            onPressed: () => _changeMonth(-1),
           ),
           Text(
             DateFormat('MMMM yyyy').format(_selectedMonth),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: GoogleFonts.orbitron(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.text,
+            ),
           ),
           IconButton(
-            icon: const Icon(Icons.chevron_right),
-            onPressed: () {
-              setState(() {
-                _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
-              });
-            },
+            icon: const Icon(Icons.chevron_right_rounded, color: AppColors.accent),
+            onPressed: () => _changeMonth(1),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTotalCard(RecordsState state) {
-    final filteredRecords = _filterRecordsByMonth(state.records);
-    final total = _calculateTotal(filteredRecords);
+  Widget _buildBreakdownToggle() {
+    final isExpense = _viewMode == 'expense';
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Total ${_viewMode == 'expense' ? 'Expense' : 'Income'}',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '₹${total.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: _viewMode == 'expense' ? Colors.red : Colors.green,
-                  ),
-                ),
-              ],
-            ),
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: _viewMode == 'expense'
-                    ? Colors.red.withOpacity(0.1)
-                    : Colors.green.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  '${filteredRecords.length}',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: _viewMode == 'expense' ? Colors.red : Colors.green,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildViewToggle() {
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.grey[850],
-        borderRadius: BorderRadius.circular(25),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: [
@@ -168,32 +216,55 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
             child: GestureDetector(
               onTap: () => setState(() => _viewMode = 'expense'),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: _viewMode == 'expense' ? Colors.red : Colors.transparent,
-                  borderRadius: BorderRadius.circular(25),
+                  color: isExpense ? AppColors.expense.withValues(alpha: 0.2) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadii.button),
+                  border: Border.all(color: isExpense ? AppColors.expense : Colors.transparent),
                 ),
-                child: const Text(
-                  'Expense',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.arrow_upward, size: 14, color: isExpense ? AppColors.expense : AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Expense Breakdown',
+                      style: TextStyle(
+                        color: isExpense ? AppColors.expense : AppColors.textSecondary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           Expanded(
             child: GestureDetector(
               onTap: () => setState(() => _viewMode = 'income'),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: _viewMode == 'income' ? Colors.green : Colors.transparent,
-                  borderRadius: BorderRadius.circular(25),
+                  color: !isExpense ? AppColors.income.withValues(alpha: 0.2) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadii.button),
+                  border: Border.all(color: !isExpense ? AppColors.income : Colors.transparent),
                 ),
-                child: const Text(
-                  'Income',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.arrow_downward, size: 14, color: !isExpense ? AppColors.income : AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Income Breakdown',
+                      style: TextStyle(
+                        color: !isExpense ? AppColors.income : AppColors.textSecondary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -203,138 +274,87 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
     );
   }
 
-  Widget _buildPieChart(RecordsState state, CategoriesState categoriesState) {
-    final filteredRecords = _filterRecordsByMonth(state.records);
-    final categoryTotals = _calculateCategoryTotals(filteredRecords, categoriesState);
-
-    if (categoryTotals.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(48),
-        child: const Center(
-          child: Text('No data for this month'),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        children: [
-          // Simple pie chart visualization
-          Container(
-            height: 200,
-            margin: const EdgeInsets.symmetric(vertical: 16),
-            child: CustomPaint(
-              size: const Size(200, 200),
-              painter: PieChartPainter(
-                data: categoryTotals,
-                colors: _getCategoryColors(categoryTotals, categoriesState),
-              ),
-            ),
-          ),
-
-          // Legend
-          _buildLegend(categoryTotals, categoriesState),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLegend(
-    Map<int, double> categoryTotals,
-    CategoriesState categoriesState,
+  Widget _buildDonutChartCard(
+    double total,
+    Map<int?, double> categoryTotals,
+    List<Category> allCategories,
   ) {
-    final total = categoryTotals.values.fold<double>(0, (sum, val) => sum + val);
-
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      children: categoryTotals.entries.map((entry) {
-        final category = _getCategoryById(entry.key, categoriesState);
-        final percentage = (entry.value / total * 100).toStringAsFixed(1);
-
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: _parseColor(category?.color ?? '#808080'),
-                borderRadius: BorderRadius.circular(2),
+    return Container(
+      margin: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Center(
+        child: SizedBox(
+          width: 220,
+          height: 220,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: const Size(220, 220),
+                painter: _DonutChartPainter(
+                  categoryTotals: categoryTotals,
+                  total: total,
+                  allCategories: allCategories,
+                  defaultColor: _viewMode == 'expense' ? AppColors.expense : AppColors.income,
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '${category?.name ?? 'Other'} ($percentage%)',
-              style: const TextStyle(fontSize: 12),
-            ),
-          ],
-        );
-      }).toList(),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _viewMode == 'expense' ? 'Spent' : 'Earned',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '₹${total.toStringAsFixed(0)}',
+                    style: GoogleFonts.orbitron(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: _viewMode == 'expense' ? AppColors.expense : AppColors.income,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildCategoryBreakdown(RecordsState state, CategoriesState categoriesState) {
-    final filteredRecords = _filterRecordsByMonth(state.records);
-    final categoryTotals = _calculateCategoryTotals(filteredRecords, categoriesState);
-    final total = categoryTotals.values.fold<double>(0, (sum, val) => sum + val);
-
-    final sortedCategories = categoryTotals.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
+  Widget _buildCategoryBreakdownItem(
+    String name,
+    double amount,
+    double percent,
+    Color color,
+  ) {
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Category Breakdown',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          ...sortedCategories.map((entry) {
-            final category = _getCategoryById(entry.key, categoriesState);
-            final percentage = total > 0 ? entry.value / total : 0.0;
-
-            return _buildCategoryItem(
-              category: category,
-              amount: entry.value,
-              percentage: percentage,
-              count: filteredRecords
-                  .where((r) => r.categoryId == entry.key)
-                  .length,
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCategoryItem({
-    required Category? category,
-    required double amount,
-    required double percentage,
-    required int count,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Column(
         children: [
           Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: _parseColor(category?.color ?? '#808080'),
-                  borderRadius: BorderRadius.circular(8),
+                  color: color.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  _getCategoryIcon(category?.icon ?? 'category'),
-                  color: Colors.white,
-                  size: 20,
-                ),
+                child: Icon(Icons.pie_chart_outline, size: 18, color: color),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -342,40 +362,35 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      category?.name ?? 'Unknown',
-                      style: const TextStyle(fontWeight: FontWeight.w500),
+                      name,
+                      style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.text, fontSize: 14),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      '$count transactions',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      '${(percent * 100).toStringAsFixed(1)}% of total',
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                     ),
                   ],
                 ),
               ),
               Text(
                 '₹${amount.toStringAsFixed(2)}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: GoogleFonts.orbitron(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
-              value: percentage,
-              backgroundColor: Colors.grey[800],
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _parseColor(category?.color ?? '#808080'),
-              ),
-              minHeight: 6,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${(percentage * 100).toStringAsFixed(1)}%',
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.grey[400],
+              value: percent,
+              minHeight: 5,
+              backgroundColor: AppColors.border,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
         ],
@@ -383,160 +398,79 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
     );
   }
 
-  void _showMonthPicker() {
-    showDatePicker(
-      context: context,
-      initialDate: _selectedMonth,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-      initialDatePickerMode: DatePickerMode.year,
-    ).then((pickedDate) {
-      if (pickedDate != null) {
-        setState(() => _selectedMonth = pickedDate);
-      }
-    });
-  }
-
-  List<TransactionRecord> _filterRecordsByMonth(List<TransactionRecord> records) {
-    return records.where((record) {
-      final recordDate = record.date;
-      return recordDate.year == _selectedMonth.year &&
-          recordDate.month == _selectedMonth.month &&
-          ((_viewMode == 'expense' && record.isDebit) ||
-              (_viewMode == 'income' && record.isCredit));
-    }).toList();
-  }
-
-  double _calculateTotal(List<TransactionRecord> records) {
-    return records.fold<double>(0, (sum, record) => sum + record.amountInRupees);
-  }
-
-  Map<int, double> _calculateCategoryTotals(
-    List<TransactionRecord> records,
-    CategoriesState categoriesState,
-  ) {
-    final totals = <int, double>{};
-
-    for (final record in records) {
-      final categoryId = record.categoryId ?? 0;
-      totals[categoryId] = (totals[categoryId] ?? 0) + record.amountInRupees;
-    }
-
-    return totals;
-  }
-
-  Category? _getCategoryById(int? id, CategoriesState state) {
-    if (id == null) return null;
-    try {
-      return state.expenseCategories.firstWhere((c) => c.id == id);
-    } catch (_) {
+  Color _getCategoryColor(Category? cat) {
+    if (cat != null && cat.color != null) {
       try {
-        return state.incomeCategories.firstWhere((c) => c.id == id);
-      } catch (_) {
-        return null;
-      }
+        return Color(int.parse(cat.color!));
+      } catch (_) {}
     }
-  }
-
-  List<Color> _getCategoryColors(
-    Map<int, double> categoryTotals,
-    CategoriesState categoriesState,
-  ) {
-    return categoryTotals.keys.map((id) {
-      final category = _getCategoryById(id, categoriesState);
-      return _parseColor(category?.color ?? '#808080');
-    }).toList();
-  }
-
-  Color _parseColor(String hexColor) {
-    try {
-      hexColor = hexColor.toUpperCase().replaceAll('#', '');
-      if (hexColor.length == 6) {
-        hexColor = 'FF$hexColor';
-      }
-      return Color(int.parse(hexColor, radix: 16));
-    } catch (e) {
-      return Colors.grey;
-    }
-  }
-
-  IconData _getCategoryIcon(String iconName) {
-    final iconMap = {
-      'food': Icons.restaurant,
-      'transport': Icons.directions_car,
-      'shopping': Icons.shopping_bag,
-      'bills': Icons.receipt,
-      'entertainment': Icons.movie,
-      'health': Icons.local_hospital,
-      'education': Icons.school,
-      'salary': Icons.work,
-      'investment': Icons.trending_up,
-      'gift': Icons.card_giftcard,
-      'other': Icons.more_horiz,
-      'category': Icons.category,
-    };
-    return iconMap[iconName.toLowerCase()] ?? Icons.category;
+    return AppColors.accent;
   }
 }
 
-/// Custom painter for simple pie chart
-class PieChartPainter extends CustomPainter {
-  final Map<int, double> data;
-  final List<Color> colors;
+class _DonutChartPainter extends CustomPainter {
+  final Map<int?, double> categoryTotals;
+  final double total;
+  final List<Category> allCategories;
+  final Color defaultColor;
 
-  PieChartPainter({required this.data, required this.colors});
+  _DonutChartPainter({
+    required this.categoryTotals,
+    required this.total,
+    required this.allCategories,
+    required this.defaultColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 20;
+    final radius = size.width / 2 - 12;
+    const strokeWidth = 22.0;
 
-    final total = data.values.fold<double>(0, (sum, val) => sum + val);
-    if (total == 0) return;
+    final bgPaint = Paint()
+      ..color = AppColors.border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
 
-    double startAngle = -3.1415926535897932 / 2; // Start from top
+    canvas.drawCircle(center, radius, bgPaint);
 
-    final colorList = colors.isNotEmpty
-        ? colors
-        : [
-            Colors.red,
-            Colors.orange,
-            Colors.yellow,
-            Colors.green,
-            Colors.blue,
-            Colors.purple,
-          ];
+    if (total <= 0 || categoryTotals.isEmpty) return;
 
-    var colorIndex = 0;
-    for (final entry in data.entries) {
-      final sweepAngle = (entry.value / total) * 2 * 3.1415926535897932;
+    double startAngle = -math.pi / 2;
+    final defaultColors = [
+      AppColors.expense,
+      AppColors.accent,
+      AppColors.income,
+      AppColors.warning,
+      const Color(0xFF9C27B0),
+      const Color(0xFFFF9800),
+      const Color(0xFF00BCD4),
+    ];
 
-      final paint = Paint()
-        ..color = colorList[colorIndex % colorList.length]
-        ..style = PaintingStyle.fill;
+    int colorIdx = 0;
+    for (final entry in categoryTotals.entries) {
+      final sweepAngle = (entry.value / total) * 2 * math.pi;
+      final color = defaultColors[colorIdx % defaultColors.length];
+      colorIdx++;
+
+      final arcPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.butt;
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         startAngle,
         sweepAngle,
-        true,
-        paint,
+        false,
+        arcPaint,
       );
 
       startAngle += sweepAngle;
-      colorIndex++;
     }
-
-    // Draw center circle (donut hole)
-    final centerPaint = Paint()
-      ..color = Colors.grey[900]!
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(center, radius * 0.5, centerPaint);
   }
 
   @override
-  bool shouldRepaint(covariant PieChartPainter oldDelegate) {
-    return data != oldDelegate.data || colors != oldDelegate.colors;
-  }
+  bool shouldRepaint(covariant _DonutChartPainter oldDelegate) => true;
 }

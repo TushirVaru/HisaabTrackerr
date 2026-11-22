@@ -57,13 +57,44 @@ class AuthService {
     await _client.auth.resetPasswordForEmail(email);
   }
 
-  /// Update password
-  Future<void> updatePassword(String password) async {
-    await _client.auth.updateUser(
-      UserAttributes(password: password),
+  /// Send password reset email
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _client.auth.resetPasswordForEmail(email);
+  }
+
+  /// Verify OTP
+  Future<AuthResponse> verifyEmailOtp({
+    required String email,
+    required String token,
+    OtpType type = OtpType.recovery,
+  }) async {
+    return await _client.auth.verifyOTP(
+      email: email,
+      token: token,
+      type: type,
     );
   }
 
   /// Stream of auth state changes
   Stream<AuthState> get onAuthStateChange => _client.auth.onAuthStateChange;
+  /// Update password, email, or user metadata
+  Future<UserResponse> updateUser({
+    String? email,
+    String? password,
+    Map<String, dynamic>? data,
+  }) async {
+    return await _client.auth.updateUser(
+      UserAttributes(
+        email: email,
+        password: password,
+        data: data,
+      ),
+    );
+  }
+
+  Future<UserResponse> updatePassword(String newPassword) async {
+    return await _client.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+  }
 }

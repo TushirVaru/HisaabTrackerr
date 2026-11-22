@@ -383,8 +383,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     setState(() => _isLoading = true);
 
     final success = await ref.read(authControllerProvider.notifier).signUp(
-          _emailController.text.trim(),
-          _passwordController.text,
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
           username: _usernameController.text.trim().isNotEmpty
               ? _usernameController.text.trim()
               : null,

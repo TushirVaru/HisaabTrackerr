@@ -1,4 +1,4 @@
-import 'dart:math';
+import '../../../core/utils/ist_date_time.dart';
 
 /// IPO Settlement Result
 class IPOSettlementResult {
@@ -17,20 +17,38 @@ class IPOParty {
     required this.receiverId,
     required this.amount,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is IPOParty &&
+          runtimeType == other.runtimeType &&
+          giverId == other.giverId &&
+          receiverId == other.receiverId &&
+          amount == other.amount;
+
+  @override
+  int get hashCode => giverId.hashCode ^ receiverId.hashCode ^ amount.hashCode;
 }
 
-/// Rules configuration for IPO settlement
+/// Rules configuration for IPO settlement (Part 6.2, GEN-1)
 class PartyRulesConfig {
   final int mainboardAmount; // in paise
   final int smeThreshold; // profit in paise
   final int smeAmountBelow; // in paise
   final int smeAmountAbove; // in paise
+  final int birthdayAmount; // in paise
+  final int specialPartyAmount; // in paise
+  final int version;
 
-  PartyRulesConfig({
+  const PartyRulesConfig({
     required this.mainboardAmount,
     required this.smeThreshold,
     required this.smeAmountBelow,
     required this.smeAmountAbove,
+    this.birthdayAmount = 5000,
+    this.specialPartyAmount = 10000,
+    this.version = 1,
   });
 }
 
@@ -38,7 +56,7 @@ class PartyRulesConfig {
 class IPOApplication {
   final String userId;
   final int userSlot;
-  final String status; // 'allotted', 'not_allotted'
+  final String status; // 'allotted', 'not_allotted', 'awaiting'
   final int allotmentCount;
   final int profit; // in paise
 
@@ -51,13 +69,13 @@ class IPOApplication {
   });
 }
 
-/// Settlement logic for IPO parties
+/// Settlement logic for IPO parties (Part 6.2 IPO-1..6, D-5)
 IPOSettlementResult calculateIPOSettlement(
   List<IPOApplication> applications,
   String ipoType, // 'mainboard', 'sme'
   PartyRulesConfig rules,
 ) {
-  // Rule: Fewer than 2 applicants means no parties
+  // IPO-1: A party arises only when 2 or more members applied to the same company's IPO.
   if (applications.length < 2) {
     return IPOSettlementResult(parties: []);
   }
@@ -65,35 +83,34 @@ IPOSettlementResult calculateIPOSettlement(
   final allotted = applications.where((a) => a.status == 'allotted').toList();
   final notAllotted = applications.where((a) => a.status == 'not_allotted').toList();
 
-  // Rule: If either group is empty, no parties arise
+  // If either group is empty, no parties arise
   if (allotted.isEmpty || notAllotted.isEmpty) {
     return IPOSettlementResult(parties: []);
   }
 
   final List<IPOParty> parties = [];
 
-  // Calculate amount per party
-  int amount;
-  if (ipoType == 'mainboard') {
-    amount = rules.mainboardAmount;
-  } else {
-    // SME: amount depends on profit
-    // Use first allottee's profit (assuming they all sold at same time)
-    final profit = allotted.first.profit;
-    if (profit <= rules.smeThreshold) {
-      amount = rules.smeAmountBelow;
-    } else {
-      amount = rules.smeAmountAbove;
-    }
-  }
-
-  // Each allottee owes each not-allotted applicant one party
+  // IPO-2 & D-5: Each allottee owes each not-allotted applicant.
+  // SME amount is computed per giver from that giver's own profit (D-5).
   for (final giver in allotted) {
+    int giverAmount;
+    if (ipoType == 'mainboard') {
+      giverAmount = rules.mainboardAmount;
+    } else {
+      // SME tiering
+      final profit = giver.profit;
+      if (profit <= rules.smeThreshold) {
+        giverAmount = rules.smeAmountBelow;
+      } else {
+        giverAmount = rules.smeAmountAbove;
+      }
+    }
+
     for (final receiver in notAllotted) {
       parties.add(IPOParty(
         giverId: giver.userId,
         receiverId: receiver.userId,
-        amount: amount,
+        amount: giverAmount,
       ));
     }
   }
@@ -101,7 +118,7 @@ IPOSettlementResult calculateIPOSettlement(
   return IPOSettlementResult(parties: parties);
 }
 
-/// Voting logic for birthday entries
+/// Voting logic for birthday entries (Part 6.2 BDY-5)
 class VotingResult {
   final String status; // 'pending', 'approved', 'rejected'
   final int yesCount;
@@ -118,6 +135,7 @@ VotingResult calculateVotingResult(
   List<String> votes, // List of 'yes' or 'no'
   bool hasOwnerVote,
 ) {
+  // Owner YES is automatic
   int yesCount = hasOwnerVote ? 1 : 0;
   int noCount = 0;
 
@@ -129,7 +147,7 @@ VotingResult calculateVotingResult(
     }
   }
 
-  // Rule: Any 2 yes votes approve, any 2 no votes reject
+  // 2 of 3 rule: 2 yes approves, 2 no rejects
   if (yesCount >= 2) {
     return VotingResult(status: 'approved', yesCount: yesCount, noCount: noCount);
   } else if (noCount >= 2) {
@@ -139,49 +157,18 @@ VotingResult calculateVotingResult(
   }
 }
 
-/// Birthday date calculations
-DateTime getNextBirthday(int day, int month) {
-  final now = DateTime.now();
-  final currentYear = now.year;
-
-  // Handle Feb 29 in non-leap years
-  int targetDay = day;
-  if (month == 2 && day == 29) {
-    bool isCurrentYearLeap = (currentYear % 4 == 0 && currentYear % 100 != 0) || currentYear % 400 == 0;
-    if (!isCurrentYearLeap) {
-      targetDay = 28;
-    }
-  }
-
-  DateTime birthDate = DateTime(currentYear, month, targetDay);
-
-  // If birthday already passed this year, use next year
-  if (birthDate.isBefore(now)) {
-    int nextYear = currentYear + 1;
-    bool isNextYearLeap = (nextYear % 4 == 0 && nextYear % 100 != 0) || nextYear % 400 == 0;
-
-    int nextTargetDay = day;
-    if (month == 2 && day == 29 && !isNextYearLeap) {
-      nextTargetDay = 28;
-    }
-
-    birthDate = DateTime(nextYear, month, nextTargetDay);
-  }
-
-  return birthDate;
+/// Birthday date calculations using IST
+DateTime getNextBirthday(int day, int month, {DateTime? from}) {
+  return ISTDateTime.getNextBirthday(day, month, from: from);
 }
 
-int getDaysUntilBirthday(int day, int month) {
-  final nextBirthday = getNextBirthday(day, month);
-  final now = DateTime.now();
-  final diff = nextBirthday.difference(now);
-  return diff.inDays + 1;
+int getDaysUntilBirthday(int day, int month, {DateTime? from}) {
+  return ISTDateTime.getDaysUntilBirthday(day, month, from: from);
 }
 
+/// BDY-5: Text-only proof is flagged "Weak Proof"; any file proof is "Strong"
 String validateProofStrength(List<String> proofKinds) {
   if (proofKinds.isEmpty) return 'none';
-
-  // Strong: at least one non-text proof
-  final hasNonText = proofKinds.any((kind) => kind != 'text');
-  return hasNonText ? 'strong' : 'weak';
+  final hasFileProof = proofKinds.any((kind) => kind != 'text');
+  return hasFileProof ? 'strong' : 'weak';
 }

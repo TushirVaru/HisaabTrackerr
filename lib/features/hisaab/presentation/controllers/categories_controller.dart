@@ -41,7 +41,7 @@ class CategoriesState {
 class CategoriesController extends Notifier<CategoriesState> {
   @override
   CategoriesState build() {
-    loadCategories();
+    Future.microtask(() => loadCategories());
     return const CategoriesState(isLoading: true);
   }
 
@@ -69,6 +69,23 @@ class CategoriesController extends Notifier<CategoriesState> {
     } catch (e) {
       state = state.copyWith(error: e.toString());
     }
+  }
+
+  Future<void> createCategory({
+    required String name,
+    required String type,
+    String icon = 'category',
+    String color = '#00F0F0',
+    int sortOrder = 0,
+  }) async {
+    final category = Category(
+      name: name,
+      type: type,
+      icon: icon,
+      color: color,
+      sortOrder: sortOrder,
+    );
+    await addCategory(category);
   }
 
   Future<void> updateCategory(Category category) async {

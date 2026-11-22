@@ -43,8 +43,8 @@ class BudgetsController extends Notifier<BudgetsState> {
   BudgetsState build() {
     final now = DateTime.now();
     final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
-    loadBudgets(month);
-    return BudgetsState(currentMonth: month);
+    Future.microtask(() => loadBudgets(month));
+    return BudgetsState(currentMonth: month, isLoading: true);
   }
 
   Future<void> loadBudgets(String month) async {
@@ -75,6 +75,29 @@ class BudgetsController extends Notifier<BudgetsState> {
       await loadBudgets(month);
     } catch (e) {
       state = state.copyWith(error: e.toString());
+    }
+  }
+
+  Future<int> copyFromLastMonth(String currentMonth) async {
+    try {
+      final parts = currentMonth.split('-');
+      final year = int.parse(parts[0]);
+      final month = int.parse(parts[1]);
+      final prevDate = DateTime(year, month - 1);
+      final prevMonth = '${prevDate.year}-${prevDate.month.toString().padLeft(2, '0')}';
+
+      final repo = ref.read(budgetRepositoryProvider);
+      final prevBudgets = await repo.getBudgetsForMonth(prevMonth);
+      int copiedCount = 0;
+      for (final b in prevBudgets) {
+        await repo.setBudget(categoryId: b.categoryId, month: currentMonth, amount: b.amount);
+        copiedCount++;
+      }
+      await loadBudgets(currentMonth);
+      return copiedCount;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return 0;
     }
   }
 

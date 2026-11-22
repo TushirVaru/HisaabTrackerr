@@ -1,51 +1,13 @@
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
 import '../db_constants.dart';
 import '../../domain/entities/record.dart';
 import 'record_repository.dart';
+import 'hisaab_database_helper.dart';
 
 /// SQLite implementation of RecordRepository
 class SqliteRecordRepository implements RecordRepository {
-  static Database? _database;
+  Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
-  Future<Database> get database async {
-    _database ??= await _initDB();
-    return _database!;
-  }
-
-  Future<Database> _initDB() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, DbConstants.databaseName);
-
-    return await openDatabase(
-      path,
-      version: DbConstants.databaseVersion,
-      onCreate: _createDB,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-      },
-    );
-  }
-
-  Future<void> _createDB(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE ${DbConstants.tableRecords} (
-        ${DbConstants.colRecordId} INTEGER PRIMARY KEY AUTOINCREMENT,
-        ${DbConstants.colRecordAmount} INTEGER NOT NULL,
-        ${DbConstants.colRecordType} TEXT NOT NULL,
-        ${DbConstants.colRecordCategoryId} INTEGER,
-        ${DbConstants.colRecordAccountId} INTEGER,
-        ${DbConstants.colRecordMerchant} TEXT,
-        ${DbConstants.colRecordNote} TEXT,
-        ${DbConstants.colRecordDatetime} INTEGER NOT NULL,
-        ${DbConstants.colRecordRawSms} TEXT NOT NULL,
-        ${DbConstants.colRecordStatus} TEXT NOT NULL,
-        ${DbConstants.colRecordParseConfidence} INTEGER DEFAULT 0,
-        FOREIGN KEY (${DbConstants.colRecordCategoryId}) REFERENCES ${DbConstants.tableCategories}(${DbConstants.colCategoryId}),
-        FOREIGN KEY (${DbConstants.colRecordAccountId}) REFERENCES ${DbConstants.tableAccounts}(${DbConstants.colAccountId})
-      )
-    ''');
-  }
 
   @override
   Future<List<TransactionRecord>> getRecords({RecordFilter? filter}) async {

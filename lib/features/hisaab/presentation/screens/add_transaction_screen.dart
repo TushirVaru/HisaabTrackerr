@@ -12,8 +12,9 @@ import '../controllers/accounts_controller.dart';
 /// Calculator-style Add Transaction Screen following MyMoney design
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionRecord? existingRecord;
+  final String? initialType;
 
-  const AddTransactionScreen({super.key, this.existingRecord});
+  const AddTransactionScreen({super.key, this.existingRecord, this.initialType});
 
   @override
   ConsumerState<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -38,7 +39,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    int initialIndex = 0;
+    if (widget.initialType != null) {
+      if (widget.initialType == 'credit' || widget.initialType == 'income') {
+        _transactionType = 'income';
+        initialIndex = 1;
+      } else if (widget.initialType == 'transfer') {
+        _transactionType = 'transfer';
+        initialIndex = 2;
+      } else {
+        _transactionType = 'expense';
+        initialIndex = 0;
+      }
+    }
+    _tabController = TabController(length: 3, vsync: this, initialIndex: initialIndex);
     _tabController.addListener(_onTabChanged);
 
     // Load categories and accounts
@@ -111,7 +125,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
     });
   }
 
-  void _saveTransaction() {
+  void _saveTransaction() async {
     final amount = double.tryParse(_displayAmount);
     if (amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -120,14 +134,23 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
       return;
     }
 
-    if (_selectedAccountId == null) {
+    final accountsState = ref.read(accountsControllerProvider);
+    final categoriesState = ref.read(categoriesControllerProvider);
+
+    final effectiveAccountId = _selectedAccountId ?? (accountsState.accounts.isNotEmpty ? accountsState.accounts.first.id : null);
+    if (effectiveAccountId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select an account')),
       );
       return;
     }
 
-    if (_transactionType != 'transfer' && _selectedCategoryId == null) {
+    final categories = _transactionType == 'income'
+        ? categoriesState.incomeCategories
+        : categoriesState.expenseCategories;
+    final effectiveCategoryId = _selectedCategoryId ?? (categories.isNotEmpty ? categories.first.id : null);
+
+    if (_transactionType != 'transfer' && effectiveCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a category')),
       );
@@ -153,9 +176,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
       id: widget.existingRecord?.id,
       amount: (amount * 100).toInt(), // Convert to paise
       type: _transactionType == 'income' ? 'credit' : 'debit',
-      categoryId: _selectedCategoryId,
-      accountId: _selectedAccountId,
-      merchant: _transactionType == 'transfer' ? 'Transfer' : null,
+      categoryId: effectiveCategoryId,
+      accountId: effectiveAccountId,
+      merchant: _transactionType == 'transfer' ? 'Transfer' : (_noteController.text.isNotEmpty ? _noteController.text : 'Manual Entry'),
       note: _noteController.text.isNotEmpty ? _noteController.text : null,
       datetime: datetime.millisecondsSinceEpoch,
       rawSms: 'Manual entry',
@@ -163,12 +186,21 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
     );
 
     if (widget.existingRecord != null) {
-      ref.read(recordsControllerProvider.notifier).updateRecord(record);
+      await ref.read(recordsControllerProvider.notifier).updateRecord(record);
     } else {
-      ref.read(recordsControllerProvider.notifier).addRecord(record);
+      await ref.read(recordsControllerProvider.notifier).addRecord(record);
     }
+    await ref.read(accountsControllerProvider.notifier).loadAccounts();
 
-    Navigator.of(context).pop();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_transactionType == 'income' ? 'Income added successfully!' : 'Expense added successfully!'),
+          backgroundColor: _transactionType == 'income' ? Colors.green : Colors.red,
+        ),
+      );
+      Navigator.of(context).pop();
+    }
   }
 
   @override

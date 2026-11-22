@@ -1,51 +1,13 @@
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
 import '../db_constants.dart';
 import '../../domain/entities/account.dart';
 import 'account_repository.dart';
+import 'hisaab_database_helper.dart';
 
 /// SQLite implementation of AccountRepository
 class SqliteAccountRepository implements AccountRepository {
-  static Database? _database;
+  Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
-  Future<Database> get database async {
-    _database ??= await _initDB();
-    return _database!;
-  }
-
-  Future<Database> _initDB() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, DbConstants.databaseName);
-
-    return await openDatabase(
-      path,
-      version: DbConstants.databaseVersion,
-      onCreate: _createDB,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-      },
-    );
-  }
-
-  Future<void> _createDB(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE ${DbConstants.tableAccounts} (
-        ${DbConstants.colAccountId} INTEGER PRIMARY KEY AUTOINCREMENT,
-        ${DbConstants.colAccountName} TEXT NOT NULL,
-        ${DbConstants.colAccountSenderIds} TEXT,
-        ${DbConstants.colAccountIcon} TEXT,
-        ${DbConstants.colAccountOpeningBalance} INTEGER DEFAULT 0
-      )
-    ''');
-
-    // Seed default account
-    await db.insert(DbConstants.tableAccounts, {
-      DbConstants.colAccountName: 'Primary Account',
-      DbConstants.colAccountSenderIds: '',
-      DbConstants.colAccountIcon: 'account_balance',
-      DbConstants.colAccountOpeningBalance: 0,
-    });
-  }
 
   @override
   Future<List<Account>> getAccounts() async {

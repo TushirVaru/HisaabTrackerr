@@ -4,25 +4,40 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/shell/presentation/shell_screen.dart';
 import '../../features/hisaab/presentation/screens/hisaab_home_screen.dart';
-import '../../features/split/presentation/screens/split_placeholder_screen.dart';
-import '../../features/party/presentation/screens/party_placeholder_screen.dart';
-import '../../features/auth/presentation/screens/profile_screen.dart';
+import '../../features/hisaab/presentation/screens/add_transaction_screen.dart';
+import '../../features/hisaab/presentation/screens/import_bank_statement_screen.dart';
+import '../../features/split/presentation/screens/split_shell_screen.dart';
+import '../../features/split/presentation/screens/add_expense_screen.dart';
+import '../../features/split/presentation/screens/settle_up_screen.dart';
+import '../../features/party/presentation/screens/party_shell_screen.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/forgot_password_screen.dart';
+import '../../features/auth/presentation/screens/secure_account_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/profile/presentation/screens/hisaab_settings_screen.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
-import '../theme/futuristic_theme.dart';
+import '../theme/app_colors.dart';
 
-/// Route names for type-safe navigation
 class Routes {
-  static const String shell = '/';
+  Routes._();
   static const String hisaab = '/hisaab';
   static const String split = '/split';
   static const String party = '/party';
   static const String profile = '/profile';
   static const String login = '/login';
   static const String signup = '/signup';
+  static const String forgotPassword = '/forgot-password';
+  static const String secureAccount = '/secure-account';
+  static const String notifications = '/notifications';
+  static const String hisaabSettings = '/hisaab-settings';
+
+  static const String hisaabAddTransaction = '/hisaab/add-transaction';
+  static const String hisaabImportStatement = '/hisaab/import-statement';
+  static const String splitAddExpense = '/split/add-expense';
+  static const String splitSettleUp = '/split/settle-up';
 }
 
-/// A notifier that simply passes state change to the router.
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
 
@@ -36,8 +51,7 @@ class RouterNotifier extends ChangeNotifier {
 
 final routerNotifierProvider = ChangeNotifierProvider((ref) => RouterNotifier(ref));
 
-/// Custom page transition for futuristic fade and slide effect
-CustomTransitionPage<void> _buildPageWithNeonTransition({
+CustomTransitionPage<void> _buildNeonTransition({
   required BuildContext context,
   required GoRouterState state,
   required Widget child,
@@ -45,95 +59,46 @@ CustomTransitionPage<void> _buildPageWithNeonTransition({
   return CustomTransitionPage<void>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 300),
-    reverseTransitionDuration: const Duration(milliseconds: 250),
+    transitionDuration: const Duration(milliseconds: 200),
+    reverseTransitionDuration: const Duration(milliseconds: 150),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      // Fade transition
-      final fadeAnimation = Tween<double>(
-        begin: 0.0,
-        end: 1.0,
-      ).animate(CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeInOutCubic,
-      ));
-
-      // Slide transition from right
-      final slideAnimation = Tween<Offset>(
-        begin: const Offset(0.05, 0),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      ));
-
-      // Glow effect animation
-      final glowAnimation = Tween<double>(
-        begin: 0.0,
-        end: 1.0,
-      ).animate(CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeOut),
-      ));
-
-      return FadeTransition(
-        opacity: fadeAnimation,
-        child: SlideTransition(
-          position: slideAnimation,
-          child: AnimatedBuilder(
-            animation: glowAnimation,
-            builder: (context, _) {
-              return Container(
-                decoration: BoxDecoration(
-                  boxShadow: [
-                    BoxShadow(
-                      color: NeonColors.cyan.withOpacity(glowAnimation.value * 0.1),
-                      blurRadius: 20,
-                      spreadRadius: glowAnimation.value * 5,
-                    ),
-                  ],
-                ),
-                child: child,
-              );
-            },
-          ),
-        ),
-      );
+      final fade = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+      return FadeTransition(opacity: fade, child: child);
     },
   );
 }
 
-/// Router provider
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.watch(routerNotifierProvider);
 
   return GoRouter(
     initialLocation: Routes.hisaab,
-    debugLogDiagnostics: true,
+    debugLogDiagnostics: false,
     refreshListenable: notifier,
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
       final isLoggedIn = authState.status == AuthStatus.authenticated;
-      final isLoggingIn = state.matchedLocation == Routes.login ||
-                          state.matchedLocation == Routes.signup;
 
-      // If not logged in and not on login/signup, redirect to login
-      if (!isLoggedIn && !isLoggingIn) {
-        return Routes.login;
+      // Force Secure Account for users flagged with must_change_credentials (Part 4.1)
+      if (isLoggedIn && authState.mustChangeCredentials) {
+        if (state.matchedLocation != Routes.secureAccount) {
+          return Routes.secureAccount;
+        }
+        return null;
       }
 
-      // If logged in and on login/signup, redirect to home
-      if (isLoggedIn && isLoggingIn) {
+      // If user is already logged in and navigates to login/signup, redirect to home
+      if (isLoggedIn && (state.matchedLocation == Routes.login || state.matchedLocation == Routes.signup)) {
         return Routes.hisaab;
       }
 
       return null;
     },
     routes: [
-      // Login/Signup routes (outside shell) with custom transitions
+      // Fullscreen routes outside shell (hide both bottom bars)
       GoRoute(
         path: Routes.login,
-        name: 'login',
-        pageBuilder: (context, state) => _buildPageWithNeonTransition(
+        pageBuilder: (context, state) => _buildNeonTransition(
           context: context,
           state: state,
           child: const LoginScreen(),
@@ -141,56 +106,117 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.signup,
-        name: 'signup',
-        pageBuilder: (context, state) => _buildPageWithNeonTransition(
+        pageBuilder: (context, state) => _buildNeonTransition(
           context: context,
           state: state,
           child: const SignUpScreen(),
         ),
       ),
+      GoRoute(
+        path: Routes.forgotPassword,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const ForgotPasswordScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.secureAccount,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const SecureAccountScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.notifications,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const NotificationsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.hisaabSettings,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const HisaabSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.hisaabAddTransaction,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: AddTransactionScreen(
+            initialType: state.uri.queryParameters['type'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.hisaabImportStatement,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const ImportBankStatementScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.splitAddExpense,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const AddExpenseScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.splitSettleUp,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: const SettleUpScreen(),
+        ),
+      ),
 
-      // Main app with shell navigation
+      // Main StatefulShellRoute with persistent bottom bars
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return ShellScreen(navigationShell: navigationShell);
         },
         branches: [
-          // Hisaab branch (offline, always accessible)
+          // Branch 0: Hisaab (offline, zero-cloud)
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: Routes.hisaab,
-                name: 'hisaab',
                 builder: (context, state) => const HisaabHomeScreen(),
               ),
             ],
           ),
-          // Split branch (online, requires auth)
+          // Branch 1: Split (group expenses, open signup)
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: Routes.split,
-                name: 'split',
-                builder: (context, state) => const SplitPlaceholderScreen(),
+                builder: (context, state) => const SplitShellScreen(),
               ),
             ],
           ),
-          // Party branch (online, requires auth + membership)
+          // Branch 2: Party (friends-group agreement)
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: Routes.party,
-                name: 'party',
-                builder: (context, state) => const PartyPlaceholderScreen(),
+                builder: (context, state) => const PartyShellScreen(),
               ),
             ],
           ),
-          // Profile branch
+          // Branch 3: Profile (settings, notifications, account)
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: Routes.profile,
-                name: 'profile',
                 builder: (context, state) => const ProfileScreen(),
               ),
             ],
@@ -199,8 +225,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
     errorBuilder: (context, state) => Scaffold(
+      backgroundColor: AppColors.bg,
       body: Center(
-        child: Text('Route not found: ${state.error}'),
+        child: Text(
+          'Route not found: ${state.error}',
+          style: const TextStyle(color: AppColors.expense),
+        ),
       ),
     ),
   );

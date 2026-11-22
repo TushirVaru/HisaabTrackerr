@@ -1,44 +1,13 @@
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
 import '../db_constants.dart';
 import '../../domain/entities/budget.dart';
 import 'budget_repository.dart';
+import 'hisaab_database_helper.dart';
 
 /// SQLite implementation of BudgetRepository
 class SqliteBudgetRepository implements BudgetRepository {
-  static Database? _database;
+  Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
-  Future<Database> get database async {
-    _database ??= await _initDB();
-    return _database!;
-  }
-
-  Future<Database> _initDB() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, DbConstants.databaseName);
-
-    return await openDatabase(
-      path,
-      version: DbConstants.databaseVersion,
-      onCreate: _createDB,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-      },
-    );
-  }
-
-  Future<void> _createDB(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE ${DbConstants.tableBudgets} (
-        ${DbConstants.colBudgetId} INTEGER PRIMARY KEY AUTOINCREMENT,
-        ${DbConstants.colBudgetCategoryId} INTEGER NOT NULL,
-        ${DbConstants.colBudgetMonth} TEXT NOT NULL,
-        ${DbConstants.colBudgetAmount} INTEGER NOT NULL,
-        UNIQUE(${DbConstants.colBudgetCategoryId}, ${DbConstants.colBudgetMonth}),
-        FOREIGN KEY (${DbConstants.colBudgetCategoryId}) REFERENCES ${DbConstants.tableCategories}(${DbConstants.colCategoryId})
-      )
-    ''');
-  }
 
   @override
   Future<List<Budget>> getBudgetsForMonth(String month) async {

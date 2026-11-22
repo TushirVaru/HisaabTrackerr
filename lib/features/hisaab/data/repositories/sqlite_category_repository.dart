@@ -3,15 +3,11 @@ import 'package:path/path.dart';
 import '../db_constants.dart';
 import '../../domain/entities/category.dart';
 import 'category_repository.dart';
+import 'hisaab_database_helper.dart';
 
 /// SQLite implementation of CategoryRepository
 class SqliteCategoryRepository implements CategoryRepository {
-  static Database? _database;
-
-  Future<Database> get database async {
-    _database ??= await _initDB();
-    return _database!;
-  }
+  Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
   Future<Database> _initDB() async {
     final dbPath = await getDatabasesPath();

@@ -41,7 +41,7 @@ class AccountsState {
 class AccountsController extends Notifier<AccountsState> {
   @override
   AccountsState build() {
-    loadAccounts();
+    Future.microtask(() => loadAccounts());
     return const AccountsState(isLoading: true);
   }
 
@@ -69,6 +69,21 @@ class AccountsController extends Notifier<AccountsState> {
     } catch (e) {
       state = state.copyWith(error: e.toString());
     }
+  }
+
+  Future<void> createAccount({
+    required String name,
+    String? icon,
+    int openingBalance = 0,
+    String? senderIds,
+  }) async {
+    final account = Account(
+      name: name,
+      icon: icon,
+      openingBalance: openingBalance,
+      senderIds: senderIds,
+    );
+    await addAccount(account);
   }
 
   Future<void> updateAccount(Account account) async {

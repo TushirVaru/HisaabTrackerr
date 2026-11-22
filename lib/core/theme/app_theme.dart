@@ -1,85 +1,175 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-/// Design tokens from HisaabTracker's dark theme
-class AppColors {
-  // Background & Surface
-  static const Color background = Color(0xFF0F172A);
-  static const Color surface = Color(0xFF1E293B);
-  static const Color border = Color(0xFF334155);
+import 'app_colors.dart';
 
-  // Accent colors
-  static const Color primary = Color(0xFF6366F1);
-  static const Color secondary = Color(0xFF10B981);
-  static const Color error = Color(0xFFEF4444);
-
-  // Text colors
-  static const Color onSurface = Color(0xFFF8FAFC);
-  static const Color onSurfaceVariant = Color(0xFF94A3B8);
-
-  // Card & Dialog radii
-  static const double cardRadius = 16.0;
-  static const double dialogRadius = 20.0;
-}
-
-/// Application theme configuration
+/// Cyberpunk / Neon HUD Application Theme (Part 2A)
 class AppTheme {
   AppTheme._();
 
   static ThemeData get darkTheme {
     final base = ThemeData.dark(useMaterial3: true);
-    return base.copyWith(
-      colorScheme: ColorScheme.dark(
-        surface: AppColors.surface,
-        error: AppColors.error,
-        primary: AppColors.primary,
-        secondary: AppColors.secondary,
-        onSurface: AppColors.onSurface,
-        onSurfaceVariant: AppColors.onSurfaceVariant,
+
+    // Orbitron text theme for techno aesthetic
+    final textTheme = TextTheme(
+      displayLarge: GoogleFonts.orbitron(
+        fontSize: 32,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textPrimary,
+        letterSpacing: 1.2,
       ),
-      scaffoldBackgroundColor: AppColors.background,
+      displayMedium: GoogleFonts.orbitron(
+        fontSize: 28,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textPrimary,
+        letterSpacing: 1.1,
+      ),
+      displaySmall: GoogleFonts.orbitron(
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        letterSpacing: 1.0,
+      ),
+      headlineMedium: GoogleFonts.orbitron(
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        letterSpacing: 0.8,
+      ),
+      headlineSmall: GoogleFonts.orbitron(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        letterSpacing: 0.6,
+      ),
+      titleLarge: GoogleFonts.orbitron(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        letterSpacing: 0.5,
+      ),
+      titleMedium: GoogleFonts.rajdhani(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        letterSpacing: 0.4,
+      ),
+      titleSmall: GoogleFonts.rajdhani(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: AppColors.textSecondary,
+        letterSpacing: 0.3,
+      ),
+      bodyLarge: GoogleFonts.rajdhani(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        color: AppColors.textPrimary,
+      ),
+      bodyMedium: GoogleFonts.rajdhani(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: AppColors.textPrimary,
+      ),
+      bodySmall: GoogleFonts.rajdhani(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        color: AppColors.textSecondary,
+      ),
+      labelLarge: GoogleFonts.orbitron(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: AppColors.accent,
+        letterSpacing: 0.8,
+      ),
+      labelMedium: GoogleFonts.orbitron(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: AppColors.accent,
+        letterSpacing: 0.6,
+      ),
+      labelSmall: GoogleFonts.orbitron(
+        fontSize: 10,
+        fontWeight: FontWeight.w500,
+        color: AppColors.iconIdle,
+        letterSpacing: 0.5,
+      ),
+    );
+
+    return base.copyWith(
+      scaffoldBackgroundColor: AppColors.bg,
+      colorScheme: const ColorScheme.dark(
+        surface: AppColors.bar,
+        error: AppColors.expense,
+        primary: AppColors.accent,
+        secondary: AppColors.income,
+        onSurface: AppColors.textPrimary,
+        onSurfaceVariant: AppColors.textSecondary,
+        outline: AppColors.accentLine,
+      ),
+      textTheme: textTheme,
       cardTheme: CardThemeData(
-        color: AppColors.surface,
+        color: AppColors.bar,
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppColors.cardRadius),
-          side: const BorderSide(color: AppColors.border),
+          borderRadius: BorderRadius.circular(AppColors.radiusCard),
+          side: const BorderSide(color: AppColors.accentLine, width: 1),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.bar,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppColors.dialogRadius),
+          borderRadius: BorderRadius.circular(AppColors.radiusDialog),
+          side: const BorderSide(color: AppColors.accentLine, width: 1),
         ),
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.onSurface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColors.bg,
+        foregroundColor: AppColors.textPrimary,
         elevation: 0,
+        centerTitle: true,
+        titleTextStyle: GoogleFonts.orbitron(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+          letterSpacing: 0.8,
+        ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.onSurfaceVariant,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
-      ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.onSurface,
+      dividerTheme: const DividerThemeData(
+        color: AppColors.accentLine,
+        thickness: 1,
+        space: 1,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: AppColors.surfaceElevated,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          borderSide: const BorderSide(color: AppColors.accentLine, width: 1),
         ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.onSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          borderSide: const BorderSide(color: AppColors.accentLine, width: 1),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          borderSide: const BorderSide(color: AppColors.expense, width: 1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          borderSide: const BorderSide(color: AppColors.expense, width: 1.5),
+        ),
+        hintStyle: GoogleFonts.rajdhani(
+          fontSize: 14,
+          color: AppColors.textSecondary,
+        ),
+        labelStyle: GoogleFonts.rajdhani(
+          fontSize: 14,
+          color: AppColors.textSecondary,
         ),
       ),
     );

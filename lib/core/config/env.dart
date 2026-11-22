@@ -1,0 +1,41 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+/// Configuration and environment variables management.
+/// Priority: `--dart-define` first, then `.env` fallback.
+class Env {
+  Env._();
+
+  static const String _dartDefineUrl = String.fromEnvironment('SUPABASE_URL');
+  static const String _dartDefineAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String _dartDefineEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
+
+  static String _supabaseUrl = '';
+  static String _supabaseAnonKey = '';
+  static String _environment = 'dev';
+
+  static String get supabaseUrl => _supabaseUrl;
+  static String get supabaseAnonKey => _supabaseAnonKey;
+  static String get environment => _environment;
+  static bool get isProduction => _environment == 'prod' || _environment == 'production';
+
+  /// Initialize environment configuration
+  static Future<void> init() async {
+    try {
+      await dotenv.load(fileName: '.env');
+    } catch (_) {
+      // .env is optional when using --dart-define
+    }
+
+    _supabaseUrl = _dartDefineUrl.isNotEmpty
+        ? _dartDefineUrl
+        : (dotenv.isInitialized ? dotenv.maybeGet('SUPABASE_URL') : null) ?? 'https://placeholder.supabase.co';
+
+    _supabaseAnonKey = _dartDefineAnonKey.isNotEmpty
+        ? _dartDefineAnonKey
+        : (dotenv.isInitialized ? dotenv.maybeGet('SUPABASE_ANON_KEY') : null) ?? 'placeholder-anon-key';
+
+    _environment = _dartDefineEnv.isNotEmpty
+        ? _dartDefineEnv
+        : (dotenv.isInitialized ? dotenv.maybeGet('ENV') : null) ?? 'dev';
+  }
+}

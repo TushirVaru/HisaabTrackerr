@@ -1,30 +1,37 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unified_app/app.dart';
+import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 
-import 'package:unified_app/main.dart';
+class FakeAuthController extends AuthController {
+  @override
+  AuthState build() {
+    return const AuthState(status: AuthStatus.unauthenticated);
+  }
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('UnifiedApp scaffold smoke test renders navigation bars', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(() => FakeAuthController()),
+        ],
+        child: const UnifiedApp(),
+      ),
+    );
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verify global bar items are present
+    expect(find.text('Hisaab'), findsOneWidget);
+    expect(find.text('Split'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+
+    // Verify default module is Hisaab with local tabs
+    expect(find.text('MyMoney'), findsWidgets);
+    expect(find.text('Analysis'), findsOneWidget);
+    expect(find.text('Budgets'), findsOneWidget);
+    expect(find.text('Accounts'), findsOneWidget);
+    expect(find.text('Categories'), findsOneWidget);
   });
 }
