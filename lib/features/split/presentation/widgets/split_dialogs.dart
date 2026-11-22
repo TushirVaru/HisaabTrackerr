@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_notification_banner.dart';
+import '../../domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 
 /// "Create a group" Screen / Modal matching Screenshot 6
@@ -59,19 +61,27 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
     setState(() => _isCreating = false);
 
     if (mounted) {
-      Navigator.pop(context);
-      // Real-time Notification Banner
-      AppNotificationBanner.show(
-        context,
-        title: 'Group Created',
-        message: 'Created group "$name"!',
-        icon: Icons.group_add_outlined,
-        accentColor: AppColors.income,
-      );
-
-      // Offer to add friends into the newly created group in real-time
       if (groupId != null) {
+        Navigator.pop(context);
+        // Real-time Notification Banner
+        AppNotificationBanner.show(
+          context,
+          title: 'Group Created',
+          message: 'Created group "$name"!',
+          icon: Icons.group_add_outlined,
+          accentColor: AppColors.income,
+        );
+
+        // Offer to add friends into the newly created group in real-time
         showAddFriendToGroupModal(context, ref, groupId, name);
+      } else {
+        final error = ref.read(splitControllerProvider).error ?? 'Failed to create group. Please check database connection.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     }
   }
@@ -429,16 +439,14 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
                         CircleAvatar(
                           radius: 22,
                           backgroundColor: AppColors.surfaceElevated,
-                          child: c.avatarInitials != null
-                              ? Text(
-                                  c.avatarInitials!,
-                                  style: const TextStyle(
-                                    color: AppColors.accent,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                )
-                              : const Icon(Icons.phone, color: AppColors.textMuted, size: 18),
+                          child: Text(
+                            c.avatarInitials,
+                            style: const TextStyle(
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -636,3 +644,200 @@ class _AddFriendToGroupSheet extends ConsumerWidget {
     );
   }
 }
+
+/// "Invite to Group & Share Link" Modal
+void showGroupInviteModal(BuildContext context, WidgetRef ref, SplitGroup group) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.background,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) => _GroupInviteSheet(group: group),
+  );
+}
+
+class _GroupInviteSheet extends ConsumerStatefulWidget {
+  final SplitGroup group;
+
+  const _GroupInviteSheet({required this.group});
+
+  @override
+  ConsumerState<_GroupInviteSheet> createState() => _GroupInviteSheetState();
+}
+
+class _GroupInviteSheetState extends ConsumerState<_GroupInviteSheet> {
+  final _emailController = TextEditingController();
+  final _nameController = TextEditingController();
+  bool _isSending = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _sendEmailInvite() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid email address')),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    final success = await ref.read(splitControllerProvider.notifier).sendGroupInviteEmail(
+          groupId: widget.group.id,
+          groupName: widget.group.name,
+          inviteCode: widget.group.inviteCode,
+          email: email,
+          friendName: _nameController.text.trim().isNotEmpty ? _nameController.text.trim() : null,
+        );
+    setState(() => _isSending = false);
+
+    if (mounted) {
+      if (success) {
+        Navigator.pop(context);
+        AppNotificationBanner.show(
+          context,
+          title: 'Invite Sent',
+          message: 'Prepared invite email for $email!',
+          icon: Icons.mark_email_read_outlined,
+          accentColor: AppColors.income,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final code = widget.group.inviteCode;
+    final link = widget.group.inviteLink;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Invite to "${widget.group.name}"',
+                style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, color: AppColors.textMuted),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Invite Code Container
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.accent.withOpacity(0.4)),
+            ),
+            child: Column(
+              children: [
+                const Text('GROUP INVITE CODE', style: TextStyle(color: AppColors.textMuted, fontSize: 11, letterSpacing: 1)),
+                const SizedBox(height: 6),
+                SelectableText(
+                  code,
+                  style: GoogleFonts.orbitron(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.accent,
+                    letterSpacing: 2,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.copy, size: 16, color: AppColors.accent),
+                      label: const Text('Copy Code', style: TextStyle(color: AppColors.accent)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.accent)),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: code));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Invite code copied to clipboard!')),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.link, size: 16, color: Colors.black),
+                      label: const Text('Copy Link', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: link));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Deep link copied!')),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text('INVITE FRIEND VIA EMAIL', style: TextStyle(color: AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _nameController,
+            style: const TextStyle(color: AppColors.text, fontSize: 14),
+            decoration: InputDecoration(
+              labelText: "Friend's Name (Optional)",
+              labelStyle: const TextStyle(color: AppColors.textMuted),
+              filled: true,
+              fillColor: AppColors.surface,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            style: const TextStyle(color: AppColors.text, fontSize: 14),
+            decoration: InputDecoration(
+              labelText: "Friend's Email Address",
+              labelStyle: const TextStyle(color: AppColors.textMuted),
+              hintText: 'e.g. friend@example.com',
+              hintStyle: const TextStyle(color: AppColors.textMuted),
+              filled: true,
+              fillColor: AppColors.surface,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: _isSending ? null : _sendEmailInvite,
+            child: _isSending
+                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Send Email Invite', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

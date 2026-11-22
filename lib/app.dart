@@ -25,7 +25,7 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
-      title: 'Unified Hub',
+      title: 'HisaabTrackerr',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       routerConfig: router,

@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/supabase/supabase_client.dart';
 import '../../domain/entities/split_models.dart';
 
@@ -14,6 +16,12 @@ class SplitController extends Notifier<SplitActionState> {
   @override
   SplitActionState build() => const SplitActionState();
 
+  String _generateInviteCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rnd = math.Random();
+    return List.generate(8, (_) => chars[rnd.nextInt(chars.length)]).join();
+  }
+
   Future<String?> createGroup({
     required String name,
     String type = 'other',
@@ -25,22 +33,29 @@ class SplitController extends Notifier<SplitActionState> {
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
     try {
-      if (client != null && user != null) {
+      if (client != null) {
+        final inviteCode = _generateInviteCode();
+
         final res = await client.from('split_groups').insert({
           'name': name.trim(),
           'type': type,
           'default_currency': defaultCurrency,
           'simplify_debts': simplifyDebts,
-          'created_by': user.id,
+          'invite_code': inviteCode,
+          if (user != null) 'created_by': user.id,
         }).select().single();
 
         final groupId = res['id'].toString();
+
+        // Add creator as Admin member
         await client.from('split_group_members').insert({
           'group_id': groupId,
-          'user_id': user.id,
+          if (user != null) 'user_id': user.id,
+          if (user == null) 'placeholder_name': 'You (Admin)',
           'role': 'admin',
         });
 
+        // Add initial members
         for (final m in memberNames) {
           if (m.trim().isNotEmpty) {
             await client.from('split_group_members').insert({
@@ -50,15 +65,206 @@ class SplitController extends Notifier<SplitActionState> {
             });
           }
         }
+
+        // Record activity
+        try {
+          await client.from('split_activity').insert({
+            'group_id': groupId,
+            if (user != null) 'actor_id': user.id,
+            'action': 'group_created',
+            'details': {'group_name': name.trim()},
+          });
+        } catch (_) {}
+
         state = const SplitActionState(successMessage: 'Group created successfully');
         ref.invalidate(splitGroupsProvider);
         return groupId;
       }
-      state = const SplitActionState(successMessage: 'Group created');
-      return 'group-1';
+      state = const SplitActionState(error: 'Supabase client not initialized');
+      return null;
     } catch (e) {
       state = SplitActionState(error: e.toString());
       return null;
+    }
+  }
+
+  Future<SplitGroup?> joinGroupByCode({required String inviteCodeOrLink}) async {
+    state = const SplitActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+
+    if (client == null || user == null) {
+      state = const SplitActionState(error: 'Please sign in to join groups');
+      return null;
+    }
+
+    try {
+      String code = inviteCodeOrLink.trim();
+      if (code.contains('code=')) {
+        final uri = Uri.tryParse(code);
+        code = uri?.queryParameters['code'] ?? code;
+      }
+      code = code.replaceAll(RegExp(r'[^a-zA-Z0-9\-]'), '').toUpperCase();
+
+      if (code.isEmpty) {
+        state = const SplitActionState(error: 'Invalid invite code or link');
+        return null;
+      }
+
+      // Query group by invite_code or ID
+      var groupsRes = await client.from('split_groups').select().ilike('invite_code', code).limit(1);
+      if ((groupsRes as List).isEmpty) {
+        // Try matching by id
+        groupsRes = await client.from('split_groups').select().eq('id', code).limit(1);
+      }
+
+      if ((groupsRes as List).isEmpty) {
+        state = SplitActionState(error: 'No group found with code: $code');
+        return null;
+      }
+
+      final groupData = groupsRes.first as Map<String, dynamic>;
+      final group = SplitGroup.fromJson(groupData);
+
+      // Check existing membership
+      final existingMembers = await client
+          .from('split_group_members')
+          .select()
+          .eq('group_id', group.id)
+          .eq('user_id', user.id);
+
+      if ((existingMembers as List).isNotEmpty) {
+        state = SplitActionState(successMessage: 'You are already a member of ${group.name}!');
+        ref.invalidate(splitGroupsProvider);
+        return group;
+      }
+
+      // Check if there was an invited placeholder matching user email
+      final userEmail = user.email;
+      if (userEmail != null && userEmail.isNotEmpty) {
+        final placeholderMatch = await client
+            .from('split_group_members')
+            .select()
+            .eq('group_id', group.id)
+            .ilike('invited_email', userEmail.trim())
+            .limit(1);
+
+        if ((placeholderMatch as List).isNotEmpty) {
+          final pId = placeholderMatch.first['id'].toString();
+          await client.from('split_group_members').update({
+            'user_id': user.id,
+            'placeholder_name': null,
+          }).eq('id', pId);
+        } else {
+          await client.from('split_group_members').insert({
+            'group_id': group.id,
+            'user_id': user.id,
+            'role': 'member',
+          });
+        }
+      } else {
+        await client.from('split_group_members').insert({
+          'group_id': group.id,
+          'user_id': user.id,
+          'role': 'member',
+        });
+      }
+
+      // Send notification to group creator
+      if (group.createdBy != null && group.createdBy != user.id) {
+        try {
+          final displayName = user.userMetadata?['display_name'] ??
+              user.email?.split('@').first ??
+              'New member';
+          await client.from('notifications').insert({
+            'user_id': group.createdBy,
+            'module': 'split',
+            'title': 'New Member Joined',
+            'body': '$displayName joined your group "${group.name}"',
+            'route': '/split',
+            'data': {'group_id': group.id},
+          });
+        } catch (_) {}
+      }
+
+      // Record activity
+      try {
+        await client.from('split_activity').insert({
+          'group_id': group.id,
+          'actor_id': user.id,
+          'action': 'member_joined',
+          'details': {'group_name': group.name},
+        });
+      } catch (_) {}
+
+      state = SplitActionState(successMessage: 'Successfully joined ${group.name}!');
+      ref.invalidate(splitGroupsProvider);
+      ref.invalidate(splitGroupMembersProvider(group.id));
+      return group;
+    } catch (e) {
+      state = SplitActionState(error: e.toString());
+      return null;
+    }
+  }
+
+  Future<bool> sendGroupInviteEmail({
+    required String groupId,
+    required String groupName,
+    required String inviteCode,
+    required String email,
+    String? friendName,
+  }) async {
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
+
+    final inviteLink = 'hisaabtrackerr://split/join?code=$inviteCode';
+    final subject = Uri.encodeComponent('$senderName invited you to join "$groupName" on HisaabTrackerr');
+    final body = Uri.encodeComponent(
+      'Hi ${friendName ?? ''}!\n\n'
+      '$senderName has invited you to join the group "$groupName" on HisaabTrackerr to track shared expenses.\n\n'
+      'Click this link to join directly:\n$inviteLink\n\n'
+      'Or enter invite code in the app: $inviteCode\n\n'
+      'Cheers,\nHisaabTrackerr Team',
+    );
+
+    final mailtoUri = Uri.parse('mailto:$email?subject=$subject&body=$body');
+
+    // Add placeholder member in group
+    try {
+      if (client != null) {
+        await client.from('split_group_members').insert({
+          'group_id': groupId,
+          'placeholder_name': friendName?.trim().isNotEmpty == true ? friendName!.trim() : email.split('@').first,
+          'invited_email': email.trim(),
+          'role': 'member',
+        });
+        ref.invalidate(splitGroupMembersProvider(groupId));
+      }
+    } catch (_) {}
+
+    // Add friend in split_friends if user is authenticated
+    if (client != null && user != null) {
+      try {
+        await client.from('split_friends').insert({
+          'user_id': user.id,
+          'friend_name': friendName?.trim().isNotEmpty == true ? friendName!.trim() : email.split('@').first,
+          'contact_info': email.trim(),
+          'status': 'pending',
+        });
+        ref.invalidate(splitFriendsProvider);
+      } catch (_) {}
+    }
+
+    try {
+      if (await canLaunchUrl(mailtoUri)) {
+        await launchUrl(mailtoUri, mode: LaunchMode.externalApplication);
+      }
+      state = SplitActionState(successMessage: 'Invite email prepared for $email');
+      return true;
+    } catch (e) {
+      state = SplitActionState(error: 'Could not launch email app: $e');
+      return false;
     }
   }
 
@@ -75,7 +281,7 @@ class SplitController extends Notifier<SplitActionState> {
           'user_id': user.id,
           'friend_name': name.trim(),
           'contact_info': phoneOrEmail.trim(),
-          'status': 'pending',
+          'status': 'accepted',
         });
         ref.invalidate(splitFriendsProvider);
       }
@@ -91,6 +297,7 @@ class SplitController extends Notifier<SplitActionState> {
     required String groupId,
     required String name,
     String? friendId,
+    String? email,
   }) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
@@ -100,6 +307,7 @@ class SplitController extends Notifier<SplitActionState> {
           'group_id': groupId,
           'user_id': friendId,
           'placeholder_name': friendId == null ? name.trim() : null,
+          'invited_email': email?.trim(),
           'role': 'member',
         });
         ref.invalidate(splitGroupMembersProvider(groupId));
@@ -116,11 +324,13 @@ class SplitController extends Notifier<SplitActionState> {
     required String groupId,
     String? userId,
     String? placeholderName,
+    String? email,
   }) async {
     return addFriendToGroup(
       groupId: groupId,
       name: placeholderName ?? 'Member',
       friendId: userId,
+      email: email,
     );
   }
 
@@ -141,7 +351,7 @@ class SplitController extends Notifier<SplitActionState> {
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
     try {
-      if (client != null && user != null) {
+      if (client != null) {
         final expRes = await client.from('split_expenses').upsert({
           if (expenseId != null) 'id': expenseId,
           'group_id': groupId,
@@ -151,26 +361,76 @@ class SplitController extends Notifier<SplitActionState> {
           'split_type': splitType,
           'category': category ?? 'General',
           'notes': notes,
-          'created_by': user.id,
+          if (user != null) 'created_by': user.id,
           'expense_date': expenseDate.toIso8601String(),
         }).select().single();
 
         final savedId = expRes['id'].toString();
 
+        if (expenseId != null) {
+          await client.from('split_expense_payers').delete().eq('expense_id', savedId);
+          await client.from('split_expense_shares').delete().eq('expense_id', savedId);
+        }
+
         for (final p in payers) {
+          final amt = (p['amount'] ?? p['paid'] ?? 0) as int;
           await client.from('split_expense_payers').insert({
             'expense_id': savedId,
             'member_id': p['member_id'],
-            'amount': p['amount'],
+            'amount': amt,
+            'paid': amt,
           });
         }
         for (final s in shares) {
+          final amt = (s['amount'] ?? s['owed'] ?? 0) as int;
           await client.from('split_expense_shares').insert({
             'expense_id': savedId,
             'member_id': s['member_id'],
-            'amount': s['amount'],
+            'amount': amt,
+            'owed': amt,
+            'input_percent': s['input_percent'],
+            'input_shares': s['input_shares'],
+            'input_adjust': s['input_adjust'],
           });
         }
+
+        // Record activity
+        try {
+          await client.from('split_activity').insert({
+            'group_id': groupId,
+            if (user != null) 'actor_id': user.id,
+            'action': 'expense_added',
+            'details': {
+              'description': description.trim(),
+              'amount': total,
+              'currency': currency,
+            },
+          });
+        } catch (_) {}
+
+        // Notify other group members
+        try {
+          final groupRes = await client.from('split_groups').select('name').eq('id', groupId).maybeSingle();
+          final groupName = groupRes?['name']?.toString() ?? 'Group';
+
+          final membersRes = await client.from('split_group_members').select('user_id').eq('group_id', groupId);
+          final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Someone';
+          final formattedAmount = (total / 100).toStringAsFixed(2);
+
+          for (final m in membersRes as List) {
+            final memberUserId = m['user_id']?.toString();
+            if (memberUserId != null && memberUserId.isNotEmpty && memberUserId != user?.id) {
+              await client.from('notifications').insert({
+                'user_id': memberUserId,
+                'module': 'split',
+                'title': 'New Expense in $groupName',
+                'body': '$senderName added "$description" of ₹$formattedAmount',
+                'route': '/split',
+                'data': {'group_id': groupId, 'expense_id': savedId},
+              });
+            }
+          }
+        } catch (_) {}
 
         ref.invalidate(splitExpensesProvider(groupId));
         ref.invalidate(splitGroupBalancesProvider(groupId));
@@ -195,6 +455,7 @@ class SplitController extends Notifier<SplitActionState> {
         await client.from('split_expenses').delete().eq('id', expenseId);
         ref.invalidate(splitExpensesProvider(groupId));
         ref.invalidate(splitGroupBalancesProvider(groupId));
+        ref.invalidate(splitActivityProvider(groupId));
       }
       state = const SplitActionState(successMessage: 'Expense removed');
       return true;
@@ -211,15 +472,15 @@ class SplitController extends Notifier<SplitActionState> {
     required int amount,
     required String currency,
     required DateTime paidOn,
-    String method = 'cash',
+    String method = 'UPI / Cash',
     String? note,
   }) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
     try {
-      if (client != null && user != null) {
-        await client.from('split_settlements').insert({
+      if (client != null) {
+        final setRes = await client.from('split_settlements').insert({
           'group_id': groupId,
           'from_member': fromMember,
           'to_member': toMember,
@@ -228,10 +489,53 @@ class SplitController extends Notifier<SplitActionState> {
           'payment_method': method,
           'notes': note,
           'paid_on': paidOn.toIso8601String(),
-          'created_by': user.id,
-        });
+          if (user != null) 'created_by': user.id,
+        }).select().single();
+
+        final settlementId = setRes['id'].toString();
+
+        // Record activity
+        try {
+          await client.from('split_activity').insert({
+            'group_id': groupId,
+            if (user != null) 'actor_id': user.id,
+            'action': 'settlement_recorded',
+            'details': {
+              'amount': amount,
+              'currency': currency,
+              'from': fromMember,
+              'to': toMember,
+            },
+          });
+        } catch (_) {}
+
+        // Notify recipient member
+        try {
+          final groupRes = await client.from('split_groups').select('name').eq('id', groupId).maybeSingle();
+          final groupName = groupRes?['name']?.toString() ?? 'Group';
+
+          final toMemberRes = await client.from('split_group_members').select('user_id').eq('id', toMember).maybeSingle();
+          final recipientUserId = toMemberRes?['user_id']?.toString();
+
+          final fromMemberRes = await client.from('split_group_members').select('placeholder_name, user_id').eq('id', fromMember).maybeSingle();
+          final senderName = fromMemberRes?['placeholder_name'] ?? user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Member';
+
+          if (recipientUserId != null && recipientUserId.isNotEmpty && recipientUserId != user?.id) {
+            final formattedAmount = (amount / 100).toStringAsFixed(2);
+            await client.from('notifications').insert({
+              'user_id': recipientUserId,
+              'module': 'split',
+              'title': 'Payment Settled in $groupName',
+              'body': '$senderName paid ₹$formattedAmount via $method',
+              'route': '/split',
+              'data': {'group_id': groupId, 'settlement_id': settlementId},
+            });
+          }
+        } catch (_) {}
+
         ref.invalidate(splitExpensesProvider(groupId));
         ref.invalidate(splitGroupBalancesProvider(groupId));
+        ref.invalidate(splitSettlementsProvider(groupId));
         ref.invalidate(splitActivityProvider(groupId));
       }
       state = const SplitActionState(successMessage: 'Payment recorded');
@@ -354,21 +658,123 @@ final splitActivityProvider = FutureProvider.family<List<SplitActivity>, String?
   }
 });
 
+final splitGroupMembersProvider = FutureProvider.family<List<SplitGroupMember>, String>((ref, groupId) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client == null) return [];
+  try {
+    final res = await client.from('split_group_members').select().eq('group_id', groupId);
+    final membersList = <SplitGroupMember>[];
+
+    for (final raw in res as List) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      final userId = map['user_id']?.toString();
+      if (userId != null && userId.isNotEmpty) {
+        try {
+          final profileRes = await client.from('profiles').select('display_name, username').eq('id', userId).maybeSingle();
+          if (profileRes != null) {
+            map['display_name'] = profileRes['display_name'] ?? profileRes['username'];
+            map['username'] = profileRes['username'];
+          }
+        } catch (_) {}
+      }
+      membersList.add(SplitGroupMember.fromJson(map));
+    }
+    return membersList;
+  } catch (_) {
+    return [];
+  }
+});
+
 final splitExpensesProvider = FutureProvider.family<List<SplitExpense>, String>((ref, groupId) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
   try {
     final res = await client.from('split_expenses').select().eq('group_id', groupId).order('expense_date', ascending: false);
-    return (res as List).map((e) => SplitExpense.fromJson(e as Map<String, dynamic>)).toList();
+    final members = await ref.watch(splitGroupMembersProvider(groupId).future);
+    final memberNameMap = {for (final m in members) m.id: m.name};
+
+    final expenses = <SplitExpense>[];
+    for (final expRaw in res as List) {
+      final expMap = Map<String, dynamic>.from(expRaw as Map);
+      final expId = expMap['id'].toString();
+
+      // Fetch payers
+      try {
+        final payersRes = await client.from('split_expense_payers').select().eq('expense_id', expId);
+        final payers = (payersRes as List).map((p) {
+          final pMap = Map<String, dynamic>.from(p as Map);
+          pMap['payer_name'] = memberNameMap[pMap['member_id']] ?? 'Member';
+          return SplitExpensePayer.fromJson(pMap);
+        }).toList();
+        expMap['payers'] = payers.map((p) => {'member_id': p.memberId, 'amount': p.paid, 'payer_name': p.name}).toList();
+      } catch (_) {
+        expMap['payers'] = [];
+      }
+
+      // Fetch shares
+      try {
+        final sharesRes = await client.from('split_expense_shares').select().eq('expense_id', expId);
+        expMap['shares'] = (sharesRes as List).map((s) => Map<String, dynamic>.from(s as Map)).toList();
+      } catch (_) {
+        expMap['shares'] = [];
+      }
+
+      expenses.add(SplitExpense.fromJson(expMap));
+    }
+    return expenses;
+  } catch (_) {
+    return [];
+  }
+});
+
+final splitSettlementsProvider = FutureProvider.family<List<SplitSettlement>, String>((ref, groupId) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client == null) return [];
+  try {
+    final res = await client.from('split_settlements').select().eq('group_id', groupId).order('paid_on', ascending: false);
+    final members = await ref.watch(splitGroupMembersProvider(groupId).future);
+    final memberNameMap = {for (final m in members) m.id: m.name};
+
+    return (res as List).map((s) {
+      final map = Map<String, dynamic>.from(s as Map);
+      map['from_name'] = memberNameMap[map['from_member']];
+      map['to_name'] = memberNameMap[map['to_member']];
+      return SplitSettlement.fromJson(map);
+    }).toList();
   } catch (_) {
     return [];
   }
 });
 
 final splitGroupBalancesProvider = FutureProvider.family<List<SplitGroupBalance>, String>((ref, groupId) async {
-  return [];
-});
+  final members = await ref.watch(splitGroupMembersProvider(groupId).future);
+  if (members.isEmpty) return [];
 
-final splitGroupMembersProvider = Provider.family<AsyncValue<List<SplitGroupMember>>, String>((ref, groupId) {
-  return const AsyncValue.data([]);
+  final expenses = await ref.watch(splitExpensesProvider(groupId).future);
+  final settlements = await ref.watch(splitSettlementsProvider(groupId).future);
+
+  final netMap = <String, int>{for (final m in members) m.id: 0};
+
+  for (final exp in expenses) {
+    for (final p in exp.payers) {
+      netMap[p.memberId] = (netMap[p.memberId] ?? 0) + p.paid;
+    }
+    for (final s in exp.shares) {
+      netMap[s.memberId] = (netMap[s.memberId] ?? 0) - s.owed;
+    }
+  }
+
+  for (final set in settlements) {
+    netMap[set.fromMember] = (netMap[set.fromMember] ?? 0) + set.amount;
+    netMap[set.toMember] = (netMap[set.toMember] ?? 0) - set.amount;
+  }
+
+  return members.map((m) {
+    return SplitGroupBalance(
+      memberId: m.id,
+      displayName: m.name,
+      net: netMap[m.id] ?? 0,
+      currency: 'INR',
+    );
+  }).toList();
 });

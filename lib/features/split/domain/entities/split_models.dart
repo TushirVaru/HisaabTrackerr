@@ -4,10 +4,13 @@ class SplitGroup {
   final String type; // 'home', 'trip', 'couple', 'other'
   final String defaultCurrency;
   final bool simplifyDebts;
+  final String inviteCode;
   final String? coverPath;
   final String? createdBy;
   final DateTime createdAt;
   final DateTime? deletedAt;
+
+  String get inviteLink => 'hisaabtrackerr://split/join?code=$inviteCode';
 
   const SplitGroup({
     required this.id,
@@ -15,6 +18,7 @@ class SplitGroup {
     this.type = 'other',
     this.defaultCurrency = 'INR',
     this.simplifyDebts = true,
+    this.inviteCode = '',
     this.coverPath,
     this.createdBy,
     required this.createdAt,
@@ -22,12 +26,14 @@ class SplitGroup {
   });
 
   factory SplitGroup.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id'] as String;
     return SplitGroup(
-      id: json['id'] as String,
+      id: rawId,
       name: json['name'] as String,
       type: json['type'] as String? ?? 'other',
       defaultCurrency: json['default_currency'] as String? ?? 'INR',
       simplifyDebts: json['simplify_debts'] as bool? ?? true,
+      inviteCode: json['invite_code'] as String? ?? (rawId.length >= 8 ? rawId.substring(0, 8).toUpperCase() : rawId.toUpperCase()),
       coverPath: json['cover_path'] as String?,
       createdBy: json['created_by'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
@@ -42,6 +48,7 @@ class SplitGroup {
       'type': type,
       'default_currency': defaultCurrency,
       'simplify_debts': simplifyDebts,
+      'invite_code': inviteCode,
       'cover_path': coverPath,
       'created_by': createdBy,
       'created_at': createdAt.toIso8601String(),
@@ -57,6 +64,7 @@ class SplitGroupMember {
   final String? placeholderName;
   final String name;
   final String? username;
+  final String? invitedEmail;
   final DateTime joinedAt;
   final DateTime? leftAt;
 
@@ -69,6 +77,7 @@ class SplitGroupMember {
     this.placeholderName,
     required this.name,
     this.username,
+    this.invitedEmail,
     required this.joinedAt,
     this.leftAt,
   });
@@ -81,6 +90,7 @@ class SplitGroupMember {
       placeholderName: json['placeholder_name'] as String?,
       name: (json['display_name'] ?? json['name'] ?? json['placeholder_name'] ?? 'Member') as String,
       username: json['username'] as String?,
+      invitedEmail: json['invited_email'] as String?,
       joinedAt: json['joined_at'] != null ? DateTime.parse(json['joined_at'] as String) : DateTime.now(),
       leftAt: json['left_at'] != null ? DateTime.parse(json['left_at'] as String) : null,
     );
@@ -93,6 +103,7 @@ class SplitGroupMember {
       'user_id': userId,
       'placeholder_name': placeholderName,
       'name': name,
+      'invited_email': invitedEmail,
       'joined_at': joinedAt.toIso8601String(),
       'left_at': leftAt?.toIso8601String(),
     };
@@ -148,7 +159,7 @@ class SplitExpense {
       id: json['id'] as String,
       groupId: json['group_id'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      total: (json['total'] as num?)?.toInt() ?? 0,
+      total: ((json['total'] ?? json['amount']) as num?)?.toInt() ?? 0,
       currency: json['currency'] as String? ?? 'INR',
       expenseDate: json['expense_date'] != null
           ? DateTime.parse(json['expense_date'] as String)
@@ -190,8 +201,8 @@ class SplitExpensePayer {
     return SplitExpensePayer(
       expenseId: json['expense_id'] as String? ?? '',
       memberId: json['member_id'] as String,
-      paid: (json['paid'] as num).toInt(),
-      payerName: json['name'] as String? ?? json['display_name'] as String?,
+      paid: ((json['paid'] ?? json['amount']) as num).toInt(),
+      payerName: json['name'] as String? ?? json['display_name'] as String? ?? json['placeholder_name'] as String?,
     );
   }
 }
@@ -217,7 +228,7 @@ class SplitExpenseShare {
     return SplitExpenseShare(
       expenseId: json['expense_id'] as String? ?? '',
       memberId: json['member_id'] as String,
-      owed: (json['owed'] as num).toInt(),
+      owed: ((json['owed'] ?? json['amount']) as num).toInt(),
       inputPercent: (json['input_percent'] as num?)?.toDouble(),
       inputShares: (json['input_shares'] as num?)?.toDouble(),
       inputAdjust: (json['input_adjust'] as num?)?.toInt(),

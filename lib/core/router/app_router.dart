@@ -9,6 +9,7 @@ import '../../features/hisaab/presentation/screens/import_bank_statement_screen.
 import '../../features/split/presentation/screens/split_shell_screen.dart';
 import '../../features/split/presentation/screens/add_expense_screen.dart';
 import '../../features/split/presentation/screens/settle_up_screen.dart';
+import '../../features/split/presentation/screens/join_group_screen.dart';
 import '../../features/party/presentation/screens/party_shell_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -37,6 +38,7 @@ class Routes {
   static const String hisaabImportStatement = '/hisaab/import-statement';
   static const String splitAddExpense = '/split/add-expense';
   static const String splitSettleUp = '/split/settle-up';
+  static const String splitJoin = '/split/join';
   static const String splash = '/splash';
 }
 
@@ -178,6 +180,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           context: context,
           state: state,
           child: const SettleUpScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.splitJoin,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: JoinGroupScreen(
+            initialCode: state.uri.queryParameters['code'],
+          ),
         ),
       ),
       GoRoute(

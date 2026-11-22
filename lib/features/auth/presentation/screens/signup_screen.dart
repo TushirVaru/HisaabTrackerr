@@ -61,7 +61,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Account created! Welcome to Unified App.'),
+          content: Text('Account created! Welcome to HisaabTrackerr.'),
           backgroundColor: AppColors.secondary,
         ),
       );
@@ -94,7 +94,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Join Split & Unified App',
+                  'Join Split & HisaabTrackerr',
                   style: TextStyle(
                     color: AppColors.text,
                     fontSize: 22,

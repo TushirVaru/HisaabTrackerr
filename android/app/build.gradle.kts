@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // Application ID
-        applicationId = "com.example.unified_hub"
+        applicationId = "com.example.hisaabtrackerr"
         minSdk = 26
         targetSdk = 34
         versionCode = flutter.versionCode

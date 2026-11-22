@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,18 +7,36 @@ import 'core/config/env.dart';
 import 'core/supabase/supabase_client.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize configuration from --dart-define with .env fallback
-  await Env.init();
-  await SupabaseService.init();
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      debugPrint('Caught Flutter Error: ${details.exceptionAsString()}');
+    };
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        showSplashProvider.overrideWith((ref) => true),
-      ],
-      child: const UnifiedApp(),
-    ),
-  );
+    // Initialize configuration from --dart-define with .env fallback
+    try {
+      await Env.init();
+    } catch (e) {
+      debugPrint('Env init warning: $e');
+    }
+
+    try {
+      await SupabaseService.init();
+    } catch (e) {
+      debugPrint('Supabase init warning: $e');
+    }
+
+    runApp(
+      ProviderScope(
+        overrides: [
+          showSplashProvider.overrideWith((ref) => true),
+        ],
+        child: const UnifiedApp(),
+      ),
+    );
+  }, (error, stackTrace) {
+    debugPrint('Uncaught Zone Error: $error\n$stackTrace');
+  });
 }

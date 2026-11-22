@@ -6,8 +6,8 @@ import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/widgets/app_notification_banner.dart';
 import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
-import 'add_expense_screen.dart';
 import 'group_detail_screen.dart';
+import 'join_group_screen.dart';
 import '../widgets/split_dialogs.dart';
 
 class GroupsTabScreen extends ConsumerStatefulWidget {
@@ -43,6 +43,38 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 80),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'split_join_fab',
+              backgroundColor: AppColors.surfaceElevated,
+              foregroundColor: AppColors.accent,
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: const Text('Join Group'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const JoinGroupScreen()),
+                );
+              },
+            ),
+            const SizedBox(width: 12),
+            FloatingActionButton.extended(
+              heroTag: 'split_create_group_fab',
+              backgroundColor: AppColors.accent,
+              foregroundColor: Colors.black,
+              icon: const Icon(Icons.group_add, size: 20),
+              label: const Text('Create Group', style: TextStyle(fontWeight: FontWeight.bold)),
+              onPressed: () {
+                showCreateGroupModal(context, ref);
+              },
+            ),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -102,6 +134,16 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
                           ),
                   ),
                   if (!_isSearching) ...[
+                    IconButton(
+                      icon: const Icon(Icons.group_add_outlined, color: AppColors.accent, size: 22),
+                      tooltip: 'Join with Code',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const JoinGroupScreen()),
+                        );
+                      },
+                    ),
                     IconButton(
                       icon: const Icon(Icons.search, color: AppColors.text, size: 22),
                       onPressed: () => setState(() => _isSearching = true),
@@ -376,11 +418,23 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
               icon: const Icon(Icons.more_vert, color: AppColors.textMuted, size: 20),
               color: AppColors.surfaceElevated,
               onSelected: (val) {
-                if (val == 'add_friend') {
+                if (val == 'invite') {
+                  showGroupInviteModal(context, ref, group);
+                } else if (val == 'add_friend') {
                   showAddFriendToGroupModal(context, ref, group.id, group.name);
                 }
               },
               itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: 'invite',
+                  child: Row(
+                    children: [
+                      Icon(Icons.share_outlined, color: AppColors.accent, size: 18),
+                      SizedBox(width: 8),
+                      Text('Invite & Share Link', style: TextStyle(color: AppColors.text)),
+                    ],
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'add_friend',
                   child: Row(

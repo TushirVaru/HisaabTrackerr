@@ -23,7 +23,7 @@ class LauncherScreen extends ConsumerWidget {
             AppLogo(size: 28),
             SizedBox(width: AppSpacing.sm),
             Text(
-              'Unified Hub',
+              'HisaabTrackerr',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.5,
@@ -116,7 +116,7 @@ class LauncherScreen extends ConsumerWidget {
                         Text(
                           authState.isAuthenticated
                               ? 'Hello, ${authState.profile?.displayName ?? 'Friend'} 👋'
-                              : 'Welcome to Unified App',
+                              : 'Welcome to HisaabTrackerr',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,

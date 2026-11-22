@@ -26,16 +26,16 @@ class Env {
       // .env is optional when using --dart-define
     }
 
-    _backendUrl = _dartDefineUrl.isNotEmpty
+    _backendUrl = (_dartDefineUrl.isNotEmpty
         ? _dartDefineUrl
-        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_URL') ?? dotenv.maybeGet('BACKEND_URL')) : null) ?? '';
+        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_URL') ?? dotenv.maybeGet('BACKEND_URL')) : null) ?? '').trim();
 
-    _backendAnonKey = _dartDefineAnonKey.isNotEmpty
+    _backendAnonKey = (_dartDefineAnonKey.isNotEmpty
         ? _dartDefineAnonKey
-        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_ANON_KEY') ?? dotenv.maybeGet('BACKEND_ANON_KEY')) : null) ?? '';
+        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_ANON_KEY') ?? dotenv.maybeGet('BACKEND_ANON_KEY')) : null) ?? '').trim();
 
-    _environment = _dartDefineEnv.isNotEmpty
+    _environment = (_dartDefineEnv.isNotEmpty
         ? _dartDefineEnv
-        : (dotenv.isInitialized ? dotenv.maybeGet('ENV') : null) ?? 'dev';
+        : (dotenv.isInitialized ? dotenv.maybeGet('ENV') : null) ?? 'dev').trim();
   }
 }

@@ -1,6 +1,6 @@
 {
-    "name": "unified_app",
-    "short_name": "unified_app",
+    "name": "HisaabTrackerr",
+    "short_name": "HisaabTrackerr",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -15,6 +15,7 @@ import 'package:unified_app/features/split/domain/split_logic.dart';
 import '../controllers/split_controller.dart';
 import 'add_expense_screen.dart';
 import 'settle_up_screen.dart';
+import '../widgets/split_dialogs.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final String groupId;
@@ -46,28 +47,55 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
     super.dispose();
   }
 
+  void _showInviteModal() {
+    final groups = ref.read(splitGroupsProvider).value ?? [];
+    final currentGroup = groups.firstWhere(
+      (g) => g.id == widget.groupId,
+      orElse: () => SplitGroup(
+        id: widget.groupId,
+        name: widget.groupName,
+        createdAt: DateTime.now(),
+      ),
+    );
+    showGroupInviteModal(context, ref, currentGroup);
+  }
+
   void _showAddMemberModal() {
     final nameController = TextEditingController();
+    final emailController = TextEditingController();
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add Member or Placeholder'),
-        content: AppTextField(
-          controller: nameController,
-          label: 'Name or Placeholder',
-          hint: 'e.g. Alex (no account required)',
+        title: const Text('Add Member or Invite'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppTextField(
+              controller: nameController,
+              label: 'Name or Placeholder',
+              hint: 'e.g. Alex',
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: emailController,
+              label: 'Email (Optional)',
+              hint: 'e.g. alex@example.com',
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () {
               final name = nameController.text.trim();
+              final email = emailController.text.trim();
               if (name.isEmpty) return;
               Navigator.pop(ctx);
               ref.read(splitControllerProvider.notifier).addMember(
                     groupId: widget.groupId,
                     placeholderName: name,
+                    email: email.isNotEmpty ? email : null,
                   );
             },
             child: const Text('Add Member'),
@@ -89,6 +117,11 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
       appBar: AppBar(
         title: Text(widget.groupName),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: 'Invite Link & Code',
+            onPressed: _showInviteModal,
+          ),
           IconButton(
             icon: const Icon(Icons.person_add_outlined),
             tooltip: 'Add Member',
@@ -377,7 +410,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
                     children: [
                       Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.text, fontSize: 15)),
                       Text(
-                        m.isPlaceholder ? 'Placeholder Member' : '@${m.username ?? 'user'}',
+                        m.isPlaceholder
+                            ? (m.invitedEmail != null ? 'Invited: ${m.invitedEmail}' : 'Placeholder Member')
+                            : '@${m.username ?? 'user'}',
                         style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                       ),
                     ],
@@ -391,7 +426,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
                     color: AppColors.partySpecial.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text('Placeholder', style: TextStyle(color: AppColors.partySpecial, fontSize: 11)),
+                  child: Text(
+                    m.invitedEmail != null ? 'Invited' : 'Placeholder',
+                    style: const TextStyle(color: AppColors.partySpecial, fontSize: 11),
+                  ),
                 ),
             ],
           ),

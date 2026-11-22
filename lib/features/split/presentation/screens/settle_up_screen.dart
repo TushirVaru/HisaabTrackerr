@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/money.dart';
 import 'package:unified_app/core/widgets/app_button.dart';
 import 'package:unified_app/core/widgets/app_text_field.dart';
 import 'package:unified_app/core/widgets/loading_view.dart';
-import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 
 class SettleUpScreen extends ConsumerStatefulWidget {

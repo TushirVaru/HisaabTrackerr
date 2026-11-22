@@ -239,9 +239,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                       child: Column(
                         children: [
                           Text(
-                            'UNIFIED HUB',
+                            'HISAABTRACKERR',
                             style: GoogleFonts.orbitron(
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.w800,
                               letterSpacing: _letterSpacingAnimation.value,
                               color: AppColors.textPrimary,
