@@ -9,7 +9,7 @@ import 'activity_tab_screen.dart';
 import 'reports_tab_screen.dart';
 
 /// Split Module Root Screen displaying the active local tab (Part 3.2)
-/// Tabs: Groups (0), Friends (1), Activity (2), Reports (3).
+/// Tabs: Groups (0), Friends (1), Activity (2), Reports/Account (3).
 class SplitShellScreen extends ConsumerWidget {
   const SplitShellScreen({super.key});
 
@@ -27,7 +27,7 @@ class SplitShellScreen extends ConsumerWidget {
       return const Scaffold(
         body: InlineAuthView(
           moduleName: 'SPLIT',
-          description: 'Share expenses with friends and groups, track who owes whom, simplify debts, and settle up.',
+          description: 'Track shared group expenses, calculate debts, and settle up with friends.',
         ),
       );
     }

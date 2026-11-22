@@ -26,7 +26,7 @@ class AppNotificationBanner {
     );
 
     overlay.insert(entry);
-    Future.delayed(duration, () {
+    Future.delayed(duration, () { // ok: banner auto-dismiss timer
       if (entry.mounted) {
         entry.remove();
       }

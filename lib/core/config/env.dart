@@ -5,16 +5,16 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 class Env {
   Env._();
 
-  static const String _dartDefineUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String _dartDefineAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String _dartDefineUrl = String.fromEnvironment('BACKEND_URL');
+  static const String _dartDefineAnonKey = String.fromEnvironment('BACKEND_ANON_KEY');
   static const String _dartDefineEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
 
-  static String _supabaseUrl = '';
-  static String _supabaseAnonKey = '';
+  static String _backendUrl = '';
+  static String _backendAnonKey = '';
   static String _environment = 'dev';
 
-  static String get supabaseUrl => _supabaseUrl;
-  static String get supabaseAnonKey => _supabaseAnonKey;
+  static String get backendUrl => _backendUrl;
+  static String get backendAnonKey => _backendAnonKey;
   static String get environment => _environment;
   static bool get isProduction => _environment == 'prod' || _environment == 'production';
 
@@ -26,13 +26,13 @@ class Env {
       // .env is optional when using --dart-define
     }
 
-    _supabaseUrl = _dartDefineUrl.isNotEmpty
+    _backendUrl = _dartDefineUrl.isNotEmpty
         ? _dartDefineUrl
-        : (dotenv.isInitialized ? dotenv.maybeGet('SUPABASE_URL') : null) ?? 'https://placeholder.supabase.co';
+        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_URL') ?? dotenv.maybeGet('BACKEND_URL')) : null) ?? '';
 
-    _supabaseAnonKey = _dartDefineAnonKey.isNotEmpty
+    _backendAnonKey = _dartDefineAnonKey.isNotEmpty
         ? _dartDefineAnonKey
-        : (dotenv.isInitialized ? dotenv.maybeGet('SUPABASE_ANON_KEY') : null) ?? 'placeholder-anon-key';
+        : (dotenv.isInitialized ? (dotenv.maybeGet('SUPABASE_ANON_KEY') ?? dotenv.maybeGet('BACKEND_ANON_KEY')) : null) ?? '';
 
     _environment = _dartDefineEnv.isNotEmpty
         ? _dartDefineEnv

@@ -399,9 +399,11 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
   }
 
   Color _getCategoryColor(Category? cat) {
-    if (cat != null && cat.color != null) {
+    if (cat != null && cat.color.isNotEmpty) {
       try {
-        return Color(int.parse(cat.color!));
+        var hex = cat.color.replaceAll('#', '');
+        if (hex.length == 6) hex = 'FF$hex';
+        return Color(int.parse(hex, radix: 16));
       } catch (_) {}
     }
     return AppColors.accent;

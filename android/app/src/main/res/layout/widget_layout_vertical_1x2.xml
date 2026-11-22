@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_1x2_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_widget_card"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <!-- Top Icon -->
+    <ImageView
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:src="@drawable/ic_widget_wallet" />
+
+    <!-- Label -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="sans-serif-black"
+        android:text="TODAY"
+        android:textColor="#EF4444"
+        android:textSize="8sp" />
+
+    <!-- Amount -->
+    <TextView
+        android:id="@+id/tv_1x2_today_expense"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-black"
+        android:text="₹0"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="#334155" />
+
+    <!-- Quick Add Button -->
+    <ImageButton
+        android:id="@+id/btn_1x2_add"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_widget_button_add"
+        android:contentDescription="Add Transaction"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_add" />
+
+    <!-- Refresh Button -->
+    <ImageButton
+        android:id="@+id/btn_1x2_sync"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_widget_button_glass"
+        android:contentDescription="Refresh"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_sync" />
+
+</LinearLayout>

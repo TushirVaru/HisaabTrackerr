@@ -337,6 +337,23 @@ class SplitFriend {
   })  : otherUserId = otherUserId ?? userId ?? '',
         name = name ?? displayName ?? 'Friend',
         _isPending = isPending;
+
+  factory SplitFriend.fromJson(Map<String, dynamic> json) {
+    return SplitFriend(
+      id: json['id']?.toString() ?? '',
+      userA: json['user_a']?.toString() ?? '',
+      userB: json['user_b']?.toString() ?? '',
+      otherUserId: json['friend_id']?.toString() ?? json['other_user_id']?.toString() ?? json['user_id']?.toString() ?? '',
+      name: json['friend_name']?.toString() ?? json['name']?.toString() ?? json['display_name']?.toString() ?? 'Friend',
+      username: json['username']?.toString(),
+      email: json['email']?.toString() ?? json['contact_info']?.toString(),
+      avatarUrl: json['avatar_url']?.toString(),
+      netBalance: (json['net_balance'] as num?)?.toInt() ?? 0,
+      currency: json['currency']?.toString() ?? 'INR',
+      status: json['status']?.toString() ?? 'accepted',
+      isPending: json['status'] == 'pending',
+    );
+  }
 }
 
 class SplitActivity {

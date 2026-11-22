@@ -1,14 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:unified_app/core/theme/app_colors.dart';
+import 'package:unified_app/features/hisaab/platform/hisaab_native_bridge.dart';
 
-import '../../../../core/router/app_router.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_header.dart';
-import '../../../hisaab/platform/hisaab_native_bridge.dart';
-
-/// Hisaab Module Settings & Diagnostics (Part 5.9, Part 8.2)
+/// Hisaab Module Settings & Diagnostics (Slice H2 & H3)
 class HisaabSettingsScreen extends StatefulWidget {
   const HisaabSettingsScreen({super.key});
 
@@ -16,335 +10,314 @@ class HisaabSettingsScreen extends StatefulWidget {
   State<HisaabSettingsScreen> createState() => _HisaabSettingsScreenState();
 }
 
-class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> {
-  final _bridge = HisaabNativeBridge.instance;
-
-  bool _smsPermission = false;
-  bool _overlayPermission = false;
-  bool _notificationsEnabled = false;
-  bool _batteryOptimizationIgnored = false;
-  bool _exactAlarmsAllowed = false;
-  bool _secureSettingsAllowed = false;
-  bool _usageStatsAllowed = false;
-  bool _accessibilityEnabled = false;
-
-  bool _dailyStatementEnabled = false;
-  String _dailyStatementPhone = '';
-  TimeOfDay _dailyStatementTime = const TimeOfDay(hour: 21, minute: 0);
+class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with WidgetsBindingObserver {
+  bool _hasSms = false;
+  bool _canDrawOverlay = false;
+  bool _notifsEnabled = false;
+  bool _batteryIgnored = false;
+  bool _exactAlarm = false;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _checkPermissions();
-    _loadDailyStatementConfig();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPermissions();
+    }
   }
 
   Future<void> _checkPermissions() async {
-    final sms = await _bridge.hasSmsPermission();
-    final overlay = await _bridge.canDrawOverlays();
-    final notifs = await _bridge.areNotificationsEnabled();
-    final battery = await _bridge.isBatteryOptimizationIgnored();
-    final alarms = await _bridge.canScheduleExactAlarms();
-    final secure = await _bridge.canWriteSecureSettings();
-    final usage = await _bridge.hasUsageStatsPermission();
-    final a11y = await _bridge.isAccessibilityServiceEnabled();
+    setState(() => _isLoading = true);
+    final bridge = HisaabNativeBridge.instance;
+    final sms = await bridge.hasSmsPermission();
+    final overlay = await bridge.canDrawOverlays();
+    final notifs = await bridge.areNotificationsEnabled();
+    final battery = await bridge.isBatteryOptimizationIgnored();
+    final alarm = await bridge.canScheduleExactAlarms();
 
     if (mounted) {
       setState(() {
-        _smsPermission = sms;
-        _overlayPermission = overlay;
-        _notificationsEnabled = notifs;
-        _batteryOptimizationIgnored = battery;
-        _exactAlarmsAllowed = alarms;
-        _secureSettingsAllowed = secure;
-        _usageStatsAllowed = usage;
-        _accessibilityEnabled = a11y;
+        _hasSms = sms;
+        _canDrawOverlay = overlay;
+        _notifsEnabled = notifs;
+        _batteryIgnored = battery;
+        _exactAlarm = alarm;
+        _isLoading = false;
       });
     }
   }
 
-  Future<void> _loadDailyStatementConfig() async {
-    final config = await _bridge.getDailyStatementConfig();
-    if (config != null && mounted) {
-      setState(() {
-        _dailyStatementEnabled = config['enabled'] as bool? ?? false;
-        _dailyStatementPhone = config['phone'] as String? ?? '';
-        final h = config['hour'] as int? ?? 21;
-        final m = config['minute'] as int? ?? 0;
-        _dailyStatementTime = TimeOfDay(hour: h, minute: m);
-      });
+  Future<void> _scanTodaySms() async {
+    final result = await HisaabNativeBridge.instance.scanTodaySms();
+    if (mounted) {
+      final inserted = result?['inserted'] ?? 0;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Scanned SMS: $inserted new transactions imported')),
+      );
     }
+  }
+
+  void _showDailyStatementDialog() {
+    final phoneController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bar,
+        title: const Text('Daily Statement Settings'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: phoneController,
+              decoration: const InputDecoration(
+                labelText: 'Recipient Phone (+91...)',
+                hintText: '+919876543210',
+              ),
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.alarm, color: AppColors.accent),
+              title: const Text('Test Alarm in 5 Seconds'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await HisaabNativeBridge.instance.testTriggerAlarmIn5Seconds();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Test alarm scheduled for T+5s')),
+                  );
+                }
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.send_rounded, color: AppColors.income),
+              title: const Text('Test Send Statement Now'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final phone = phoneController.text.trim();
+                await HisaabNativeBridge.instance.testSendDailyStatement(phone);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Generating and dispatching statement PDF')),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDataManagementDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bar,
+        title: const Text('Data Management'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.backup, color: AppColors.accent),
+              title: const Text('Backup Database'),
+              subtitle: const Text('Creates a timestamped snapshot'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final res = await HisaabNativeBridge.instance.backupDatabase();
+                if (mounted) {
+                  final success = res?['success'] == true;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(success ? 'Database backed up successfully' : 'Backup failed')),
+                  );
+                }
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.restore, color: AppColors.income),
+              title: const Text('Restore Database'),
+              subtitle: const Text('Restores from existing backup'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final res = await HisaabNativeBridge.instance.restoreDatabase();
+                if (mounted) {
+                  final success = res?['success'] == true;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(success ? 'Database restored successfully' : 'Restore failed')),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPermissionTile({
+    required String title,
+    required String subtitle,
+    required bool isGranted,
+    required VoidCallback onRequest,
+  }) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      color: AppColors.surfaceElevated,
+      child: ListTile(
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        trailing: isGranted
+            ? const Chip(
+                label: Text('Granted', style: TextStyle(color: AppColors.income, fontSize: 11)),
+                backgroundColor: Colors.transparent,
+                side: BorderSide(color: AppColors.income),
+              )
+            : ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: onRequest,
+                child: const Text('Enable', style: TextStyle(fontSize: 12)),
+              ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: const AppHeader(
-        title: 'HISAAB SETTINGS',
-        subtitle: 'OFFLINE LEDGER & DIAGNOSTICS',
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          _buildSectionHeader('PERMISSION DIAGNOSTICS'),
-          Card(
-            child: Column(
-              children: [
-                _buildDiagTile('SMS Permission', _smsPermission, () => _bridge.requestSmsPermission()),
-                const Divider(),
-                _buildDiagTile('Overlay Permission', _overlayPermission, () => _bridge.requestOverlayPermission()),
-                const Divider(),
-                _buildDiagTile('Notifications', _notificationsEnabled, () => _bridge.openNotificationSettings()),
-                const Divider(),
-                _buildDiagTile('Battery Optimization Exemption', _batteryOptimizationIgnored, () => _bridge.requestIgnoreBatteryOptimization()),
-                const Divider(),
-                _buildDiagTile('Exact Alarms', _exactAlarmsAllowed, () => _bridge.openExactAlarmSettings()),
-                const Divider(),
-                _buildDiagTile('Secure Settings (ADB)', _secureSettingsAllowed, null),
-                const Divider(),
-                _buildDiagTile('Usage Stats Permission', _usageStatsAllowed, () => _bridge.openUsageStatsSettings()),
-                const Divider(),
-                _buildDiagTile('Accessibility Service (WhatsApp)', _accessibilityEnabled, () => _bridge.openAccessibilitySettings()),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          _buildSectionHeader('DAILY STATEMENT TO WHATSAPP'),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('Daily WhatsApp PDF Statement'),
-                  subtitle: Text(_dailyStatementEnabled
-                      ? 'Scheduled at ${_dailyStatementTime.format(context)}'
-                      : 'Disabled'),
-                  value: _dailyStatementEnabled,
-                  activeColor: AppColors.accent,
-                  onChanged: (val) {
-                    setState(() => _dailyStatementEnabled = val);
-                    _bridge.saveDailyStatementConfig({
-                      'enabled': val,
-                      'phone': _dailyStatementPhone,
-                      'hour': _dailyStatementTime.hour,
-                      'minute': _dailyStatementTime.minute,
-                    });
-                  },
-                ),
-                if (_dailyStatementEnabled) ...[
-                  const Divider(),
-                  ListTile(
-                    title: const Text('WhatsApp Contact Phone'),
-                    subtitle: Text(_dailyStatementPhone.isEmpty ? 'Not configured' : _dailyStatementPhone),
-                    trailing: const Icon(Icons.edit, color: AppColors.accent),
-                    onTap: _showPhoneDialog,
-                  ),
-                  const Divider(),
-                  ListTile(
-                    title: const Text('Scheduled Time'),
-                    subtitle: Text(_dailyStatementTime.format(context)),
-                    trailing: const Icon(Icons.access_time, color: AppColors.accent),
-                    onTap: _pickTime,
-                  ),
-                  const Divider(),
-                  ListTile(
-                    title: const Text('Test Send Now'),
-                    trailing: const Icon(Icons.send_rounded, color: AppColors.income),
-                    onTap: () async {
-                      if (_dailyStatementPhone.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Please set a phone number first')),
-                        );
-                        return;
-                      }
-                      await _bridge.testSendDailyStatement(_dailyStatementPhone);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Test statement dispatch triggered')),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          _buildSectionHeader('ACTIONS & DATA MANAGEMENT'),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.sms_outlined, color: AppColors.accent),
-                  title: const Text("Scan Today's SMS"),
-                  subtitle: const Text('Parse today financial messages'),
-                  onTap: () async {
-                    await _bridge.scanTodaySms();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("Scanned today's SMS")),
-                      );
-                    }
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.expense),
-                  title: const Text('Export Records as PDF'),
-                  subtitle: const Text('Predefined (30/60/90 days) or custom date, choose save folder'),
-                  onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Generating A4 Statement PDF...'), backgroundColor: AppColors.income),
-                  ),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.file_upload_outlined, color: AppColors.accent),
-                  title: const Text('Import Bank Statement (PDF)'),
-                  subtitle: const Text('Upload statement PDF to auto-import transactions'),
-                  onTap: () => context.push(Routes.hisaabImportStatement),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.table_chart_outlined, color: AppColors.income),
-                  title: const Text('Export to CSV'),
-                  subtitle: const Text('Save all transactions to a real .csv file on your device'),
-                  onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Exporting records to CSV...'), backgroundColor: AppColors.income),
-                  ),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.backup_outlined, color: AppColors.income),
-                  title: const Text('Backup SQLite Database'),
-                  subtitle: const Text('Create local copy of hisaab_tracker.db'),
-                  onTap: () async {
-                    final res = await _bridge.backupDatabase();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(res != null ? 'Backup successful: ${res['path']}' : 'Database backed up')),
-                      );
-                    }
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.restore_outlined, color: AppColors.warning),
-                  title: const Text('Restore SQLite Database'),
-                  subtitle: const Text('Restore from previous backup file'),
-                  onTap: () async {
-                    final res = await _bridge.restoreDatabase();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(res != null ? 'Database restored' : 'Restore complete')),
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
-      child: Text(
-        title,
-        style: GoogleFonts.orbitron(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textSecondary,
-          letterSpacing: 0.8,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDiagTile(String title, bool isGranted, VoidCallback? onFix) {
-    return ListTile(
-      title: Text(title, style: const TextStyle(fontSize: 14)),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: isGranted ? AppColors.income.withOpacity(0.15) : AppColors.expense.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: isGranted ? AppColors.income.withOpacity(0.4) : AppColors.expense.withOpacity(0.4),
-              ),
-            ),
-            child: Text(
-              isGranted ? 'GRANTED' : 'MISSING',
-              style: TextStyle(
-                color: isGranted ? AppColors.income : AppColors.expense,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          if (!isGranted && onFix != null) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.settings, size: 18, color: AppColors.accent),
-              onPressed: onFix,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  void _showPhoneDialog() {
-    final controller = TextEditingController(text: _dailyStatementPhone);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('WhatsApp Phone Number'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(hintText: '+91 9876543210'),
-        ),
+      appBar: AppBar(
+        title: const Text('Hisaab Settings & Diagnostics'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              setState(() => _dailyStatementPhone = controller.text.trim());
-              _bridge.saveDailyStatementConfig({
-                'enabled': _dailyStatementEnabled,
-                'phone': _dailyStatementPhone,
-                'hour': _dailyStatementTime.hour,
-                'minute': _dailyStatementTime.minute,
-              });
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _checkPermissions,
           ),
         ],
       ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text(
+                  'BACKGROUND AUTOMATION & PERMISSIONS',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.accent,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _buildPermissionTile(
+                  title: 'SMS Access (Receive & Read)',
+                  subtitle: 'Required to auto-detect bank transaction SMS',
+                  isGranted: _hasSms,
+                  onRequest: () async {
+                    await HisaabNativeBridge.instance.requestSmsPermission();
+                    await _checkPermissions();
+                  },
+                ),
+                _buildPermissionTile(
+                  title: 'Overlay Window (Draw on top)',
+                  subtitle: 'Displays instant transaction classification popup',
+                  isGranted: _canDrawOverlay,
+                  onRequest: () => HisaabNativeBridge.instance.requestOverlayPermission(),
+                ),
+                _buildPermissionTile(
+                  title: 'Notifications',
+                  subtitle: 'Heads-up transaction notification & daily summary alerts',
+                  isGranted: _notifsEnabled,
+                  onRequest: () => HisaabNativeBridge.instance.openNotificationSettings(),
+                ),
+                _buildPermissionTile(
+                  title: 'Battery Optimization',
+                  subtitle: 'Allow app to run in background without OS sleep',
+                  isGranted: _batteryIgnored,
+                  onRequest: () => HisaabNativeBridge.instance.requestIgnoreBatteryOptimization(),
+                ),
+                _buildPermissionTile(
+                  title: 'Exact Alarms',
+                  subtitle: 'Required for precision daily scheduled statement alarm',
+                  isGranted: _exactAlarm,
+                  onRequest: () => HisaabNativeBridge.instance.openExactAlarmSettings(),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.sms_rounded),
+                  label: const Text("Scan Today's SMS Inbox"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: _scanTodaySms,
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'MANAGEMENT & SCHEDULE',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.accent,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  color: AppColors.surfaceElevated,
+                  child: ListTile(
+                    leading: const Icon(Icons.schedule, color: AppColors.accent),
+                    title: const Text('Daily Statement Config'),
+                    subtitle: const Text('Automated WhatsApp dispatch at scheduled time'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _showDailyStatementDialog,
+                  ),
+                ),
+                Card(
+                  color: AppColors.surfaceElevated,
+                  child: ListTile(
+                    leading: const Icon(Icons.storage, color: AppColors.accent),
+                    title: const Text('Database Backup & Restore'),
+                    subtitle: const Text('Local SQLite database snapshots'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _showDataManagementDialog,
+                  ),
+                ),
+              ],
+            ),
     );
-  }
-
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _dailyStatementTime,
-    );
-    if (picked != null) {
-      setState(() => _dailyStatementTime = picked);
-      _bridge.saveDailyStatementConfig({
-        'enabled': _dailyStatementEnabled,
-        'phone': _dailyStatementPhone,
-        'hour': picked.hour,
-        'minute': picked.minute,
-      });
-    }
   }
 }

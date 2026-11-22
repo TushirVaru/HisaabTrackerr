@@ -357,6 +357,15 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final limit = budget?.amountInRupees ?? 0;
     final percent = hasLimit ? (spent / limit).clamp(0.0, 1.0) : 0.0;
 
+    Color itemColor = AppColors.accent;
+    if (category.color.isNotEmpty) {
+      try {
+        var hex = category.color.replaceAll('#', '');
+        if (hex.length == 6) hex = 'FF$hex';
+        itemColor = Color(int.parse(hex, radix: 16));
+      } catch (_) {}
+    }
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -374,14 +383,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: (category.color != null ? Color(int.parse(category.color!)) : AppColors.accent)
-                      .withValues(alpha: 0.15),
+                  color: itemColor.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.category_outlined,
                   size: 20,
-                  color: category.color != null ? Color(int.parse(category.color!)) : AppColors.accent,
+                  color: itemColor,
                 ),
               ),
               const SizedBox(width: 12),

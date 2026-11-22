@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/repositories/record_repository.dart';
+import 'package:unified_app/features/hisaab/platform/hisaab_native_bridge.dart';
 import '../../domain/entities/record.dart';
 import '../controllers/accounts_controller.dart';
 import '../controllers/categories_controller.dart';
@@ -22,18 +23,33 @@ class RecordsScreen extends ConsumerStatefulWidget {
   ConsumerState<RecordsScreen> createState() => _RecordsScreenState();
 }
 
-class _RecordsScreenState extends ConsumerState<RecordsScreen> {
+class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver {
   DateTime _selectedMonth = DateTime.now();
   String _activeQuickFilter = 'all'; // all, pending, unparsed
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       _loadRecordsForCurrentMonth();
       ref.read(categoriesControllerProvider.notifier).loadCategories();
       ref.read(accountsControllerProvider.notifier).loadAccounts();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadRecordsForCurrentMonth();
+      ref.read(accountsControllerProvider.notifier).loadAccounts();
+    }
   }
 
   void _loadRecordsForCurrentMonth() {

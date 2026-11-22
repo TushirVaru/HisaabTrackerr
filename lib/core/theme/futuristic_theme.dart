@@ -522,15 +522,6 @@ class FuturisticTheme {
         side: const BorderSide(color: NeonColors.cyan, width: 2),
       ),
 
-      // Radio theme
-      radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return NeonColors.cyan;
-          }
-          return NeonColors.textMuted;
-        }),
-      ),
 
       // Tab bar theme
       tabBarTheme: const TabBarThemeData(

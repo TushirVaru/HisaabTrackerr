@@ -1,209 +1,158 @@
 import 'package:flutter/services.dart';
 
-/// Typed wrapper for the Android Kotlin native MethodChannel (Part 5.10)
-/// Channel: `com.example.unified_app/native`
+/// Platform bridge interface connected to Android native Kotlin channel
 class HisaabNativeBridge {
-  static const String channelName = 'com.example.unified_app/native';
+  static const String channelName = 'com.example.unified_hub/native';
   static const MethodChannel _channel = MethodChannel(channelName);
 
   HisaabNativeBridge._();
   static final HisaabNativeBridge instance = HisaabNativeBridge._();
 
+  static Future<T?> _invoke<T>(String method, [dynamic arguments]) async {
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<K, V>?> _invokeMapMethod<K, V>(String method, [dynamic arguments]) async {
+    try {
+      return await _channel.invokeMapMethod<K, V>(method, arguments);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ping the native bridge
+  Future<String?> ping() async {
+    return await _invoke<String>('ping');
+  }
+
   /// Refreshes home screen widgets with latest balances & transactions
   Future<bool> updateWidgets() async {
-    try {
-      final res = await _channel.invokeMethod<bool>('updateWidgets');
-      return res ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('updateWidgets') ?? false;
   }
 
   /// Gets launch action if app was opened via widget button
   Future<String?> getLaunchAction() async {
-    try {
-      return await _channel.invokeMethod<String>('getLaunchAction');
-    } catch (_) {
-      return null;
-    }
+    return await _invoke<String>('getLaunchAction');
   }
 
   /// Check if SYSTEM_ALERT_WINDOW is granted
   Future<bool> canDrawOverlays() async {
-    try {
-      return await _channel.invokeMethod<bool>('canDrawOverlays') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('canDrawOverlays') ?? false;
   }
 
   Future<void> requestOverlayPermission() async {
-    try {
-      await _channel.invokeMethod('requestOverlayPermission');
-    } catch (_) {}
+    await _invoke('requestOverlayPermission');
   }
 
   Future<bool> areNotificationsEnabled() async {
-    try {
-      return await _channel.invokeMethod<bool>('areNotificationsEnabled') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('areNotificationsEnabled') ?? false;
   }
 
   Future<bool> hasSmsPermission() async {
-    try {
-      return await _channel.invokeMethod<bool>('hasSmsPermission') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('hasSmsPermission') ?? false;
   }
 
   Future<void> requestSmsPermission() async {
-    try {
-      await _channel.invokeMethod('requestSmsPermission');
-    } catch (_) {}
+    await _invoke('requestSmsPermission');
   }
 
   Future<bool> isBatteryOptimizationIgnored() async {
-    try {
-      return await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('isBatteryOptimizationIgnored') ?? false;
   }
 
   Future<void> requestIgnoreBatteryOptimization() async {
-    try {
-      await _channel.invokeMethod('requestIgnoreBatteryOptimization');
-    } catch (_) {}
+    await _invoke('requestIgnoreBatteryOptimization');
   }
 
   Future<void> openNotificationSettings() async {
-    try {
-      await _channel.invokeMethod('openNotificationSettings');
-    } catch (_) {}
+    await _invoke('openNotificationSettings');
   }
 
   Future<void> openAppSettings() async {
-    try {
-      await _channel.invokeMethod('openAppSettings');
-    } catch (_) {}
+    await _invoke('openAppSettings');
   }
 
   Future<Map<String, dynamic>?> exportCsvFile(String content) async {
-    try {
-      final res = await _channel.invokeMapMethod<String, dynamic>('exportCsvFile', {'content': content});
-      return res;
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('exportCsvFile', {'content': content});
   }
 
   Future<Map<String, dynamic>?> backupDatabase() async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('backupDatabase');
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('backupDatabase');
   }
 
   Future<Map<String, dynamic>?> restoreDatabase() async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('restoreDatabase');
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('restoreDatabase');
   }
 
   Future<Map<String, dynamic>?> scanTodaySms() async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('scanTodaySms');
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('scanTodaySms');
   }
 
   Future<Map<String, dynamic>?> getDailyStatementConfig() async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('getDailyStatementConfig');
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('getDailyStatementConfig');
   }
 
   Future<bool> saveDailyStatementConfig(Map<String, dynamic> config) async {
-    try {
-      return await _channel.invokeMethod<bool>('saveDailyStatementConfig', config) ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('saveDailyStatementConfig', config) ?? false;
   }
 
   Future<bool> isAccessibilityServiceEnabled() async {
-    try {
-      return await _channel.invokeMethod<bool>('isAccessibilityServiceEnabled') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('isAccessibilityServiceEnabled') ?? false;
   }
 
   Future<void> openAccessibilitySettings() async {
-    try {
-      await _channel.invokeMethod('openAccessibilitySettings');
-    } catch (_) {}
+    await _invoke('openAccessibilitySettings');
   }
 
   Future<bool> canWriteSecureSettings() async {
-    try {
-      return await _channel.invokeMethod<bool>('canWriteSecureSettings') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('canWriteSecureSettings') ?? false;
   }
 
   Future<bool> hasUsageStatsPermission() async {
-    try {
-      return await _channel.invokeMethod<bool>('hasUsageStatsPermission') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('hasUsageStatsPermission') ?? false;
   }
 
   Future<void> openUsageStatsSettings() async {
-    try {
-      await _channel.invokeMethod('openUsageStatsSettings');
-    } catch (_) {}
+    await _invoke('openUsageStatsSettings');
   }
 
   Future<bool> canScheduleExactAlarms() async {
-    try {
-      return await _channel.invokeMethod<bool>('canScheduleExactAlarms') ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _invoke<bool>('canScheduleExactAlarms') ?? false;
   }
 
   Future<void> openExactAlarmSettings() async {
-    try {
-      await _channel.invokeMethod('openExactAlarmSettings');
-    } catch (_) {}
+    await _invoke('openExactAlarmSettings');
   }
 
   Future<Map<String, dynamic>?> testSendDailyStatement(String phone) async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('testSendDailyStatement', {'phone': phone});
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('testSendDailyStatement', {'phone': phone});
+  }
+
+  Future<Map<String, dynamic>?> testTriggerAlarmIn5Seconds() async {
+    return await _invokeMapMethod<String, dynamic>('testTriggerAlarmIn5Seconds');
+  }
+
+  Future<Map<String, dynamic>?> testA11yToggle() async {
+    return await _invokeMapMethod<String, dynamic>('testA11yToggle');
+  }
+
+  Future<Map<String, dynamic>?> checkPreflight() async {
+    return await _invokeMapMethod<String, dynamic>('checkPreflight');
   }
 
   Future<Map<String, dynamic>?> pickAndExtractPdf() async {
-    try {
-      return await _channel.invokeMapMethod<String, dynamic>('pickAndExtractPdf');
-    } catch (_) {
-      return null;
-    }
+    return await _invokeMapMethod<String, dynamic>('pickAndExtractPdf');
+  }
+
+  Future<Map<String, dynamic>?> extractPdfWithPassword(String path, String password) async {
+    return await _invokeMapMethod<String, dynamic>('extractPdfWithPassword', {
+      'path': path,
+      'password': password,
+    });
   }
 
   Future<Map<String, dynamic>?> exportPdfStatement({
@@ -211,15 +160,11 @@ class HisaabNativeBridge {
     int? endDate,
     String language = 'en',
   }) async {
-    try {
-      final now = DateTime.now();
-      return await _channel.invokeMapMethod<String, dynamic>('exportPdfStatement', {
-        'startDate': startDate ?? now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
-        'endDate': endDate ?? now.millisecondsSinceEpoch,
-        'language': language,
-      });
-    } catch (_) {
-      return null;
-    }
+    final now = DateTime.now();
+    return await _invokeMapMethod<String, dynamic>('exportPdfStatement', {
+      'startDate': startDate ?? now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+      'endDate': endDate ?? now.millisecondsSinceEpoch,
+      'language': language,
+    });
   }
 }

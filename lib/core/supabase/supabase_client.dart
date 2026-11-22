@@ -1,35 +1,26 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/env.dart';
 
-/// Supabase client wrapper for dependency injection
+final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
+  try {
+    return Supabase.instance.client;
+  } catch (_) {
+    return null;
+  }
+});
+
 class SupabaseService {
-  SupabaseService._();
-  static SupabaseService? _instance;
-
-  static SupabaseService get instance {
-    _instance ??= SupabaseService._();
-    return _instance!;
+  static Future<void> init() async {
+    if (Env.backendUrl.startsWith('http') && Env.backendAnonKey.isNotEmpty) {
+      try {
+        await Supabase.initialize(
+          url: Env.backendUrl,
+          anonKey: Env.backendAnonKey,
+        );
+      } catch (_) {
+        // Can fail if already initialized or in test environment
+      }
+    }
   }
-
-  SupabaseClient get client => Supabase.instance.client;
-  GoTrueClient get auth => Supabase.instance.client.auth;
-
-  /// Initialize Supabase with dart-define values
-  static Future<void> initialize({
-    required String supabaseUrl,
-    required String supabaseAnonKey,
-  }) async {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabaseAnonKey,
-    );
-  }
-
-  /// Check if user is logged in
-  bool get isAuthenticated => auth.currentSession != null;
-
-  /// Get current user ID
-  String? get currentUserId => auth.currentUser?.id;
-
-  /// Get current user email
-  String? get currentUserEmail => auth.currentUser?.email;
 }

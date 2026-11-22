@@ -1,0 +1,180 @@
+{
+  "filters": {
+    "ignore_keywords": [
+      "otp",
+      "one time password",
+      "verification code",
+      "secret code",
+      "do not share",
+      "promo",
+      "congratulations",
+      "offer",
+      "discount",
+      "apply now",
+      "pre-approved",
+      "loan"
+    ],
+    "debit_keywords": [
+      "debited",
+      "spent",
+      "paid",
+      "withdrawn",
+      "sent",
+      "transferred to",
+      "purchase",
+      "debit"
+    ],
+    "credit_keywords": [
+      "credited",
+      "refund",
+      "received",
+      "reversed",
+      "cashback",
+      "deposited",
+      "credit",
+      "added",
+      "recvd",
+      "cr"
+    ]
+  },
+  "senders": [
+    {
+      "sender_id": "HDFCBK",
+      "patterns": [
+        {
+          "name": "HDFC_DEBIT_UPI",
+          "type": "debit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+debited\\s+from\\s+a\\/c\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+(?:to\\s+VPA\\s+([^\\s]+)|on\\s+[0-9\\-]+(?:\\s+to\\s+([^\\.]+))?).*?(?:Ref\\s*(?:no\\.?)?\\s*([0-9a-zA-Z]+))?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3, 4],
+          "ref_group": 5
+        },
+        {
+          "name": "HDFC_CREDIT_UPI",
+          "type": "credit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+credited\\s+to\\s+a\\/c\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+(?:by\\s+VPA\\s+([^\\s]+)|(?:from|by)\\s+([^\\.]+?)(?:\\s+on|\\.|$)).*?(?:Ref\\s*(?:no\\.?)?\\s*([0-9a-zA-Z]+))?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3, 4],
+          "ref_group": 5
+        }
+      ]
+    },
+    {
+      "sender_id": "SBIINB",
+      "patterns": [
+        {
+          "name": "SBI_DEBIT",
+          "type": "debit",
+          "regex": "(?i)(?:your\\s+)?a\\/c\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+debited\\s+by\\s+(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+(?:on\\s+[^\\s]+\\s+)?transfer\\s+to\\s+([^\\.]+?)(?:\\s+Ref(?:\\/|\\s*no\\.?)?\\s*([0-9a-zA-Z]+)|\\.|$)",
+          "account_group": 1,
+          "amount_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        },
+        {
+          "name": "SBI_CREDIT",
+          "type": "credit",
+          "regex": "(?i)(?:your\\s+)?a\\/c\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+credited\\s+by\\s+(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+(?:on\\s+[^\\s]+\\s+)?(?:by|from|transfer\\s+from)\\s+([^\\.]+?)(?:\\s+Ref(?:\\/|\\s*no\\.?)?\\s*([0-9a-zA-Z]+)|\\.|$)",
+          "account_group": 1,
+          "amount_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        }
+      ]
+    },
+    {
+      "sender_id": "ICICIB",
+      "patterns": [
+        {
+          "name": "ICICI_DEBIT",
+          "type": "debit",
+          "regex": "(?i)acct\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+debited\\s+for\\s+(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+on\\s+[^\\s]+\\.\\s*(?:Info:\\s*([^\\.]+))?\\.\\s*upi:([0-9a-zA-Z]+)",
+          "account_group": 1,
+          "amount_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        }
+      ]
+    },
+    {
+      "sender_id": "AXISBK",
+      "patterns": [
+        {
+          "name": "AXIS_DEBIT",
+          "type": "debit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+debited\\s+from\\s+a\\/c\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?\\s+on\\s+[^\\s]+\\s+(?:to\\s+([^\\.]+?)|at\\s+([^\\.]+?))(?:\\s+UPI\\s*Ref\\s*([0-9a-zA-Z]+)|\\.|$)",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3, 4],
+          "ref_group": 5
+        }
+      ]
+    },
+    {
+      "sender_id": "INDBNK",
+      "patterns": [
+        {
+          "name": "INDIAN_BANK_SENT",
+          "type": "debit",
+          "regex": "(?i)Sent\\s+(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+from\\s+A\\/c\\s*(?:[xX\\*\\.]*)?([0-9]{3,4})\\s+(?:on\\s+[0-9\\-]+\\s+)?to\\s+([^\\.]+?)(?:\\s*\\.\\s*RRN|\\s+RRN|\\s+Ref|\\s+Avl|\\s+Bal|\\.)",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": null
+        }
+      ]
+    },
+    {
+      "sender_id": "DEFAULT",
+      "patterns": [
+        {
+          "name": "GENERIC_SENT_UPI",
+          "type": "debit",
+          "regex": "(?i)Sent\\s+(?:Rs\\.?|INR|₹)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s+(?:from\\s+(?:a\\/c|acct|card)?\\s*(?:[xX\\*\\.]*)?([0-9]{3,4})?)?\\s*(?:on\\s+[0-9\\-]+\\s+)?to\\s+([^\\.]+?)(?:\\s*\\.\\s*RRN|\\s+RRN|\\s+Ref|\\s+Avl|\\s+Bal|\\.)",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": null
+        },
+        {
+          "name": "GENERIC_DEBIT_1",
+          "type": "debit",
+          "regex": "(?i)(?:spent|debited|paid|withdrawn|sent)\\s*(?:of)?\\s*(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)(?:\\s+(?:from|using)\\s+(?:a\\/c|acct|card)?\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?)?\\s*(?:to|at|for)\\s+([^\\.,\\n]+?)(?:\\s+(?:on|via|ref|upi|avl).*?([0-9]{6,12})?)?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        },
+        {
+          "name": "GENERIC_DEBIT_2",
+          "type": "debit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:has\\s+been|is)?\\s*(?:debited|spent|paid|deducted)\\s*(?:from\\s+(?:a\\/c|acct|card)?\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?)?\\s*(?:(?:to|at|for|towards)\\s+([^\\.,\\n]+))?.*?(?:(?:ref|upi\\s*ref|rrn)(?:\\s*(?:no\\.?)?|:)?\\s*([0-9a-zA-Z]+))?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        },
+        {
+          "name": "GENERIC_CREDIT_1",
+          "type": "credit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:has\\s+been|is)?\\s*(?:credited|refunded|deposited|received)\\s*(?:to\\s+(?:a\\/c|acct)?\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?)?\\s*(?:(?:by|from)\\s+([^\\.,\\n]+))?.*?(?:(?:ref|upi\\s*ref|rrn)(?:\\s*(?:no\\.?)?|:)?\\s*([0-9a-zA-Z]+))?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        },
+        {
+          "name": "GENERIC_CREDIT_2",
+          "type": "credit",
+          "regex": "(?i)(?:Rs\\.?|INR|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)\\s*(?:has\\s+been|is)?\\s*(?:added|cr|received|credited)\\s*(?:to\\s+(?:a\\/c|acct|wallet)?\\s*(?:\\.{2,}|xx+|\\*+)?([0-9]{3,4})?)?\\s*(?:(?:by|from|into)\\s+([^\\.,\\n]+))?.*?(?:(?:ref|upi\\s*ref|rrn)(?:\\s*(?:no\\.?)?|:)?\\s*([0-9a-zA-Z]+))?",
+          "amount_group": 1,
+          "account_group": 2,
+          "merchant_groups": [3],
+          "ref_group": 4
+        }
+      ]
+    }
+  ]
+}

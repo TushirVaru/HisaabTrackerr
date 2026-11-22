@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="statements" path="statements/" />
+    <files-path name="all_files" path="." />
+    <cache-path name="pdf_cache" path="." />
+</paths>

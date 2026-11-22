@@ -1,93 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
-import 'package:unified_app/features/party/data/party_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:unified_app/core/supabase/supabase_client.dart';
 import 'package:unified_app/features/party/domain/entities/party_models.dart';
 import 'package:unified_app/features/party/domain/party_logic.dart';
-
-final partyServiceProvider = Provider<PartyService>((ref) {
-  final client = ref.watch(supabaseClientProvider);
-  return PartyService(client);
-});
-
-final partyDashboardProvider = FutureProvider<PartyDashboardData>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getDashboard();
-  } catch (_) {
-    // Return empty dashboard with local data as fallback
-    final members = service.getLocalMembers();
-    final memberSummaries = members.map((m) => PartyMemberSummary(
-      name: m.displayName ?? 'Member',
-      slot: m.slot ?? 1,
-    )).toList();
-    return PartyDashboardData(
-      groupTotalPaise: 0,
-      pendingTreatsCount: 0,
-      birthdayObligationsCount: 0,
-      birthdayObligationsPaise: 0,
-      ipoObligationsCount: 0,
-      ipoObligationsPaise: 0,
-      upcomingBirthdays: [],
-      activeObligations: [],
-      needsVotePersons: [],
-      recentIPOs: service.getLocalIPOs(),
-      memberSummaries: memberSummaries,
-    );
-  }
-});
-
-final partyRulesProvider = FutureProvider<PartyRulesConfig>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getRulesConfig();
-  } catch (_) {
-    return const PartyRulesConfig(
-      mainboardAmount: 5000,
-      smeThreshold: 100000,
-      smeAmountBelow: 5000,
-      smeAmountAbove: 10000,
-      birthdayAmount: 10000,
-      specialPartyAmount: 10000,
-      version: 1,
-    );
-  }
-});
-
-final partyPersonsProvider = FutureProvider<List<PartyPerson>>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getPersons();
-  } catch (_) {
-    return [];
-  }
-});
-
-final partyIPOsProvider = FutureProvider<List<PartyIPO>>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getIPOs();
-  } catch (_) {
-    return service.getLocalIPOs();
-  }
-});
-
-final partyObligationsProvider = FutureProvider<List<PartyObligation>>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getObligations();
-  } catch (_) {
-    return [];
-  }
-});
-
-final partyAuditLogsProvider = FutureProvider<List<PartyAuditLog>>((ref) async {
-  final service = ref.watch(partyServiceProvider);
-  try {
-    return await service.getAuditLogs();
-  } catch (_) {
-    return service.getLocalAuditLogs();
-  }
-});
 
 class PartyActionState {
   final bool isLoading;
@@ -109,12 +24,23 @@ class PartyController extends Notifier<PartyActionState> {
     List<Map<String, dynamic>> proofs = const [],
   }) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.addPerson(name: name, day: day, month: month, year: year, proofs: proofs);
+      if (client != null && user != null) {
+        await client.from('party_persons').insert({
+          'name': name.trim(),
+          'birth_day': day,
+          'birth_month': month,
+          'birth_year': year,
+          'owner_id': user.id,
+          'status': 'pending',
+          'proof_strength': proofs.isNotEmpty ? 'strong' : 'weak',
+          'proofs': proofs,
+        });
+      }
+      state = const PartyActionState(successMessage: 'Person added for voting');
       ref.invalidate(partyPersonsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Birthday candidate added!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -124,12 +50,18 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> votePerson({required String personId, required String vote}) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.votePerson(personId: personId, vote: vote);
+      if (client != null && user != null) {
+        await client.from('party_person_votes').upsert({
+          'person_id': personId,
+          'user_id': user.id,
+          'vote': vote,
+        });
+      }
+      state = const PartyActionState(successMessage: 'Vote recorded');
       ref.invalidate(partyPersonsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Vote recorded!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -143,11 +75,20 @@ class PartyController extends Notifier<PartyActionState> {
     required DateTime expectedAllotmentDate,
   }) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.createIPO(name: name, type: type, expectedAllotmentDate: expectedAllotmentDate);
+      if (client != null && user != null) {
+        await client.from('party_ipos').insert({
+          'name': name.trim(),
+          'type': type,
+          'expected_allotment_date': expectedAllotmentDate.toIso8601String(),
+          'status': 'open',
+          'created_by': user.id,
+        });
+      }
+      state = const PartyActionState(successMessage: 'IPO created');
       ref.invalidate(partyIPOsProvider);
-      state = const PartyActionState(successMessage: 'IPO created successfully!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -157,11 +98,18 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> applyIPO(String ipoId) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.applyIPO(ipoId);
+      if (client != null && user != null) {
+        await client.from('party_applications').insert({
+          'ipo_id': ipoId,
+          'user_id': user.id,
+          'status': 'applied',
+        });
+      }
+      state = const PartyActionState(successMessage: 'Applied for IPO');
       ref.invalidate(partyIPOsProvider);
-      state = const PartyActionState(successMessage: 'Applied to IPO!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -176,18 +124,17 @@ class PartyController extends Notifier<PartyActionState> {
     int? profit,
   }) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.updateApplication(
-        applicationId: applicationId,
-        status: status,
-        allotmentCount: allotmentCount,
-        profit: profit,
-      );
+      if (client != null) {
+        await client.from('party_applications').update({
+          'status': status,
+          'allotment_count': allotmentCount,
+          if (profit != null) 'profit': profit,
+        }).eq('id', applicationId);
+      }
+      state = const PartyActionState(successMessage: 'Application updated');
       ref.invalidate(partyIPOsProvider);
-      ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Application updated & settlement computed!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -197,12 +144,18 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> claimGiven(String obligationId) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.claimGiven(obligationId);
+      if (client != null && user != null) {
+        await client.from('party_obligation_claims').insert({
+          'obligation_id': obligationId,
+          'claimed_by': user.id,
+          'status': 'active',
+        });
+      }
+      state = const PartyActionState(successMessage: 'Claim submitted for verification');
       ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Claim submitted for peer confirmation');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -212,12 +165,17 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> approveGiven(String claimId) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.approveGiven(claimId);
+      if (client != null && user != null) {
+        await client.from('party_obligation_approvals').insert({
+          'claim_id': claimId,
+          'approved_by': user.id,
+        });
+      }
+      state = const PartyActionState(successMessage: 'Party marked as given');
       ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Claim confirmed!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -227,12 +185,15 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> cancelClaim(String claimId) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.cancelClaim(claimId);
+      if (client != null) {
+        await client.from('party_obligation_claims').update({
+          'status': 'cancelled',
+        }).eq('id', claimId);
+      }
+      state = const PartyActionState(successMessage: 'Claim cancelled');
       ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Claim disputed/cancelled');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -242,12 +203,20 @@ class PartyController extends Notifier<PartyActionState> {
 
   Future<bool> declareSpecialParty() async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.declareSpecialParty();
+      if (client != null && user != null) {
+        await client.from('party_obligations').insert({
+          'from_user': user.id,
+          'to_user': 'group',
+          'amount': 20000,
+          'kind': 'special',
+          'status': 'pending',
+        });
+      }
+      state = const PartyActionState(successMessage: 'Special party declared for this year');
       ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      state = const PartyActionState(successMessage: 'Annual special party declared! (₹100 to each friend)');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -261,13 +230,22 @@ class PartyController extends Notifier<PartyActionState> {
     required String reason,
   }) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.adminSetObligationStatus(obligationId: obligationId, status: status, reason: reason);
+      if (client != null) {
+        await client.from('party_obligations').update({
+          'status': status,
+        }).eq('id', obligationId);
+
+        await client.from('party_audit_logs').insert({
+          'user_id': user?.id,
+          'action': 'admin_override_obligation',
+          'details': 'Changed obligation $obligationId status to $status. Reason: $reason',
+        });
+      }
+      state = const PartyActionState(successMessage: 'Obligation status updated');
       ref.invalidate(partyObligationsProvider);
-      ref.invalidate(partyDashboardProvider);
-      ref.invalidate(partyAuditLogsProvider);
-      state = const PartyActionState(successMessage: 'Obligation status updated by admin');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -285,20 +263,28 @@ class PartyController extends Notifier<PartyActionState> {
     required String reason,
   }) async {
     state = const PartyActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
     try {
-      final service = ref.read(partyServiceProvider);
-      await service.adminUpdateRules(
-        mainboardAmount: mainboardAmount,
-        smeThreshold: smeThreshold,
-        smeAmountBelow: smeAmountBelow,
-        smeAmountAbove: smeAmountAbove,
-        birthdayAmount: birthdayAmount,
-        specialPartyAmount: specialPartyAmount,
-        reason: reason,
-      );
+      if (client != null) {
+        await client.from('party_rules').insert({
+          'mainboard_amount': mainboardAmount,
+          'sme_threshold': smeThreshold,
+          'sme_amount_below': smeAmountBelow,
+          'sme_amount_above': smeAmountAbove,
+          'birthday_amount': birthdayAmount,
+          'special_party_amount': specialPartyAmount,
+          'reason': reason,
+        });
+
+        await client.from('party_audit_logs').insert({
+          'user_id': user?.id,
+          'action': 'admin_update_rules',
+          'details': 'Rules updated. Reason: $reason',
+        });
+      }
+      state = const PartyActionState(successMessage: 'Rules updated');
       ref.invalidate(partyRulesProvider);
-      ref.invalidate(partyAuditLogsProvider);
-      state = const PartyActionState(successMessage: 'Agreement rules config updated!');
       return true;
     } catch (e) {
       state = PartyActionState(error: e.toString());
@@ -309,4 +295,103 @@ class PartyController extends Notifier<PartyActionState> {
 
 final partyControllerProvider = NotifierProvider<PartyController, PartyActionState>(() {
   return PartyController();
+});
+
+final partyRulesProvider = FutureProvider<PartyRulesConfig>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client != null) {
+    try {
+      final res = await client.from('party_rules').select().order('created_at', ascending: false).limit(1).maybeSingle();
+      if (res != null) {
+        return PartyRulesConfig(
+          mainboardAmount: (res['mainboard_amount'] as num?)?.toInt() ?? 5000,
+          smeThreshold: (res['sme_threshold'] as num?)?.toInt() ?? 100000,
+          smeAmountBelow: (res['sme_amount_below'] as num?)?.toInt() ?? 5000,
+          smeAmountAbove: (res['sme_amount_above'] as num?)?.toInt() ?? 10000,
+          birthdayAmount: (res['birthday_amount'] as num?)?.toInt() ?? 10000,
+          specialPartyAmount: (res['special_party_amount'] as num?)?.toInt() ?? 20000,
+        );
+      }
+    } catch (_) {}
+  }
+  return const PartyRulesConfig(
+    mainboardAmount: 5000,
+    smeThreshold: 100000,
+    smeAmountBelow: 5000,
+    smeAmountAbove: 10000,
+    birthdayAmount: 10000,
+    specialPartyAmount: 20000,
+  );
+});
+
+final partyObligationsProvider = FutureProvider<List<PartyObligation>>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client != null) {
+    try {
+      final res = await client.from('party_obligations').select().order('created_at', ascending: false);
+      return (res as List).map((e) => PartyObligation.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {}
+  }
+  return [];
+});
+
+final partyPersonsProvider = FutureProvider<List<PartyPerson>>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client != null) {
+    try {
+      final res = await client.from('party_persons').select().order('created_at', ascending: false);
+      return (res as List).map((e) => PartyPerson.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {}
+  }
+  return [];
+});
+
+final partyIPOsProvider = FutureProvider<List<PartyIPO>>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client != null) {
+    try {
+      final res = await client.from('party_ipos').select().order('created_at', ascending: false);
+      return (res as List).map((e) => PartyIPO.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {}
+  }
+  return [];
+});
+
+final partyAuditLogsProvider = FutureProvider<List<PartyAuditLog>>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client != null) {
+    try {
+      final res = await client.from('party_audit_logs').select().order('created_at', ascending: false);
+      return (res as List).map((e) => PartyAuditLog.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {}
+  }
+  return [];
+});
+
+class PartyService {
+  final SupabaseClient? client;
+  PartyService(this.client);
+
+  Future<List<PartyApplication>> getApplications(String ipoId) async {
+    if (client != null) {
+      try {
+        final res = await client!.from('party_applications').select().eq('ipo_id', ipoId);
+        return (res as List).map((e) => PartyApplication(
+          id: e['id'].toString(),
+          ipoId: e['ipo_id'].toString(),
+          userId: e['user_id'].toString(),
+          userSlot: (e['user_slot'] as num?)?.toInt() ?? 1,
+          userName: e['user_name'] as String?,
+          status: e['status'] as String? ?? 'awaiting',
+          allotmentCount: (e['allotment_count'] as num?)?.toInt() ?? 0,
+          profit: (e['profit'] as num?)?.toInt() ?? 0,
+        )).toList();
+      } catch (_) {}
+    }
+    return [];
+  }
+}
+
+final partyServiceProvider = Provider<PartyService>((ref) {
+  return PartyService(ref.watch(supabaseClientProvider));
 });

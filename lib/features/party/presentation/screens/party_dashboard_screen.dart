@@ -1,825 +1,464 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/money.dart';
+import 'package:unified_app/core/widgets/app_button.dart';
+import 'package:unified_app/core/widgets/app_text_field.dart';
 import 'package:unified_app/core/widgets/empty_state.dart';
 import 'package:unified_app/core/widgets/error_view.dart';
 import 'package:unified_app/core/widgets/loading_view.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:unified_app/features/party/domain/entities/party_models.dart';
-import 'package:unified_app/features/shell/presentation/shell_navigation_provider.dart';
+import 'package:unified_app/features/party/domain/party_logic.dart';
 import '../controllers/party_controller.dart';
-import 'party_ipos_screen.dart';
+import 'party_birthdays_screen.dart';
 
-class PartyDashboardScreen extends ConsumerWidget {
-  final VoidCallback? onNavigateToBirthdays;
-  final VoidCallback? onNavigateToIPOs;
-
-  const PartyDashboardScreen({
-    super.key,
-    this.onNavigateToBirthdays,
-    this.onNavigateToIPOs,
-  });
+class PartyDashboardScreen extends ConsumerStatefulWidget {
+  const PartyDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authControllerProvider);
-    final dashboardAsync = ref.watch(partyDashboardProvider);
-    final actionState = ref.watch(partyControllerProvider);
+  ConsumerState<PartyDashboardScreen> createState() => _PartyDashboardScreenState();
+}
 
-    final displayName = authState.profile?.displayName ?? 'Tushir';
-    final slot = authState.partySlot ?? 1;
+class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
+  void _showCreateIPODialog(BuildContext context) {
+    final nameController = TextEditingController();
+    String type = 'mainboard';
+    DateTime selectedDate = DateTime.now().add(const Duration(days: 3));
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Add New IPO (IPO-1)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                controller: nameController,
+                label: 'Company Name',
+                hint: 'e.g. Acme Tech Ltd.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                value: type,
+                decoration: const InputDecoration(labelText: 'IPO Type'),
+                items: const [
+                  DropdownMenuItem(value: 'mainboard', child: Text('Mainboard (₹50 Fixed)')),
+                  DropdownMenuItem(value: 'sme', child: Text('SME (Profit Based)')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setDialogState(() => type = val);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final name = nameController.text.trim();
+                if (name.isEmpty) return;
+                Navigator.pop(ctx);
+                ref.read(partyControllerProvider.notifier).createIPO(
+                      name: name,
+                      type: type,
+                      expectedAllotmentDate: selectedDate,
+                    );
+              },
+              child: const Text('Create IPO'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeclareSpecialPartyDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Declare Special Party'),
+        content: const Text(
+          'Each member may declare one special party per calendar year (₹200 limit). Do you wish to declare yours for this year?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.partySpecial),
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(partyControllerProvider.notifier).declareSpecialParty();
+            },
+            child: const Text('Declare Party'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final currentUserId = authState.userId ?? '';
+    final obligationsAsync = ref.watch(partyObligationsProvider);
+    final iposAsync = ref.watch(partyIPOsProvider);
+    final personsAsync = ref.watch(partyPersonsProvider);
+    final rulesAsync = ref.watch(partyRulesProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Party Agreement'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              ref.invalidate(partyObligationsProvider);
+              ref.invalidate(partyIPOsProvider);
+              ref.invalidate(partyPersonsProvider);
+              ref.invalidate(partyRulesProvider);
+            },
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(partyDashboardProvider);
           ref.invalidate(partyObligationsProvider);
-          ref.invalidate(partyPersonsProvider);
           ref.invalidate(partyIPOsProvider);
+          ref.invalidate(partyPersonsProvider);
+          ref.invalidate(partyRulesProvider);
         },
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            // Welcome Header with Refresh
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Welcome back, $displayName! (Slot $slot)',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Friends Group Agreement • 3-Member Treaty',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
+            // Top Overview Banner
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.partyBirthday.withValues(alpha: 0.2),
+                    AppColors.partyIpo.withValues(alpha: 0.1),
                   ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, color: AppColors.accent, size: 22),
-                  onPressed: () {
-                    ref.invalidate(partyDashboardProvider);
-                    ref.invalidate(partyObligationsProvider);
-                  },
-                ),
-              ],
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.celebration, color: AppColors.partyBirthday, size: 36),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '3-Friend Agreement',
+                          style: GoogleFonts.orbitron(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'IPO Parties • Birthday Lists • Special Parties',
+                          style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
 
-            // Action feedback banner
-            if (actionState.error != null) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadii.chip),
-                  border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-                ),
-                child: Text(actionState.error!, style: const TextStyle(color: AppColors.error, fontSize: 13)),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (actionState.successMessage != null) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadii.chip),
-                  border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
-                ),
-                child: Text(actionState.successMessage!, style: const TextStyle(color: AppColors.secondary, fontSize: 13)),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
+            // Stat Cards Row
+            obligationsAsync.when(
+              data: (obs) {
+                final owedByMe = obs.where((o) => o.fromUserId == currentUserId && !o.isSettled).toList();
+                final owedToMe = obs.where((o) => o.toUserId == currentUserId && !o.isSettled).toList();
+                final myOwedPaise = owedByMe.fold<int>(0, (sum, o) => sum + o.amount);
+                final toMePaise = owedToMe.fold<int>(0, (sum, o) => sum + o.amount);
 
-            // 1. Top 3 Stat Cards (Birthday Pending, IPO Pending, Grand Total Pending)
-            dashboardAsync.when(
-              data: (data) => _buildTopStatCards(context, data),
-              loading: () => const LoadingView(message: 'Loading dashboard...'),
-              error: (err, _) => ErrorView(
-                message: err.toString(),
-                onRetry: () => ref.invalidate(partyDashboardProvider),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // 2. Birthday Parties Breakdown Card
-            dashboardAsync.maybeWhen(
-              data: (data) => _buildBirthdayPartiesCard(context, ref, data),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // 3. IPO Parties Breakdown Card
-            dashboardAsync.maybeWhen(
-              data: (data) => _buildIPOPartiesCard(context, ref, data),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // 4. Upcoming Birthdays Card
-            dashboardAsync.maybeWhen(
-              data: (data) => _buildUpcomingBirthdaysCard(context, ref, data),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // 5. Active & Applied IPOs Card
-            dashboardAsync.maybeWhen(
-              data: (data) => _buildActiveIPOsCard(context, ref, data),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Top 3 Stat Cards: Birthday, IPO, and Grand Total
-  Widget _buildTopStatCards(BuildContext context, PartyDashboardData data) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            // BIRTHDAY PENDING
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      const Color(0xFFE91E63).withValues(alpha: 0.25),
-                      AppColors.surfaceElevated,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  border: Border.all(color: const Color(0xFFE91E63).withValues(alpha: 0.4)),
-                  boxShadow: AppColors.neonGlow(color: const Color(0xFFE91E63), blur: 8, alpha: 0.15),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                return Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const [
-                        Text(
-                          'BIRTHDAY PENDING',
-                          style: TextStyle(
-                            color: Color(0xFFFF5CA8),
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        Icon(Icons.cake_outlined, color: Color(0xFFFF5CA8), size: 18),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      Money.format(data.bdayTotal),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: _buildSummaryCard(
+                        title: 'You Owe',
+                        amount: Money.format(myOwedPaise),
+                        count: '${owedByMe.length} parties',
+                        color: AppColors.expense,
+                        icon: Icons.call_made,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${data.bdayCount} pending birthday parties',
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-
-            // IPO PENDING
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      const Color(0xFF1E88E5).withValues(alpha: 0.25),
-                      AppColors.surfaceElevated,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  border: Border.all(color: const Color(0xFF1E88E5).withValues(alpha: 0.4)),
-                  boxShadow: AppColors.neonGlow(color: const Color(0xFF1E88E5), blur: 8, alpha: 0.15),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const [
-                        Text(
-                          'IPO PENDING',
-                          style: TextStyle(
-                            color: Color(0xFF38BDF8),
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        Icon(Icons.business_center_outlined, color: Color(0xFF38BDF8), size: 18),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      Money.format(data.ipoTotal),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _buildSummaryCard(
+                        title: 'Owed To You',
+                        amount: Money.format(toMePaise),
+                        count: '${owedToMe.length} parties',
+                        color: AppColors.income,
+                        icon: Icons.call_received,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${data.ipoCount} pending IPO parties',
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
-                    ),
                   ],
-                ),
-              ),
+                );
+              },
+              loading: () => const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
+              error: (err, _) => ErrorView(message: err.toString()),
             ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
 
-        // GRAND TOTAL PENDING
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                const Color(0xFFFFB300).withValues(alpha: 0.2),
-                AppColors.surfaceElevated,
+            // Quick Actions
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    label: '+ Birthday Person',
+                    icon: Icons.cake,
+                    onPressed: () => showAddBirthdayDialog(context, ref),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: AppButton(
+                    label: '+ New IPO',
+                    icon: Icons.trending_up,
+                    onPressed: () => _showCreateIPODialog(context),
+                  ),
+                ),
               ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(AppRadii.card),
-            border: Border.all(color: const Color(0xFFFFB300).withValues(alpha: 0.35)),
-            boxShadow: AppColors.neonGlow(color: const Color(0xFFFFB300), blur: 8, alpha: 0.15),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'GRAND TOTAL PENDING',
-                    style: TextStyle(
-                      color: Color(0xFFFFC857),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    Money.format(data.totalOutstanding),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'All group obligations combined',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
-                  ),
-                ],
-              ),
-              const Icon(Icons.emoji_events_outlined, color: Color(0xFFFFC857), size: 36),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Birthday Parties Card with 3 Member Breakdown and Obligations
-  Widget _buildBirthdayPartiesCard(BuildContext context, WidgetRef ref, PartyDashboardData data) {
-    final bdayObs = data.activeObligations.where((o) => o.kind == 'birthday').toList();
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.cake_outlined, color: Color(0xFFFF5CA8), size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Birthday Parties',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                'PENDING TOTAL: ${Money.format(data.bdayTotal)}',
-                style: const TextStyle(
-                  color: Color(0xFFFF5CA8),
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Pending birthday party obligations & upcoming dates',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3 Member Breakdown Columns
-          Row(
-            children: (data.memberSummaries.isNotEmpty ? data.memberSummaries : [
-              const PartyMemberSummary(name: 'Tushir', slot: 1),
-              const PartyMemberSummary(name: 'Darshan', slot: 2),
-              const PartyMemberSummary(name: 'Yash Bhai', slot: 3),
-            ]).map((m) => Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.accentLine),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      m.name,
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      Money.format(m.bdayOwed),
-                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      '${m.bdayCount} owed',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-            )).toList(),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Section Title
-          const Text(
-            'PENDING BIRTHDAY PARTY OBLIGATIONS',
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.star, color: AppColors.partySpecial),
+              label: const Text('Declare Annual Special Party'),
+              onPressed: () => _showDeclareSpecialPartyDialog(context),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.lg),
 
-          if (bdayObs.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.bg.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(10),
+            // Pending Obligations Section
+            const Text(
+              'Pending Obligations',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
-              child: Column(
-                children: const [
-                  Icon(Icons.celebration_outlined, color: Color(0xFFFF5CA8), size: 28),
-                  SizedBox(height: 6),
-                  Text(
-                    'All Settled!',
-                    style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'No pending birthday party obligations.',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-                  ),
-                ],
-              ),
-            )
-          else
-            ...bdayObs.map((ob) => _buildObligationItem(context, ref, ob)),
-        ],
-      ),
-    );
-  }
-
-  /// IPO Parties Card with 3 Member Breakdown and Obligations
-  Widget _buildIPOPartiesCard(BuildContext context, WidgetRef ref, PartyDashboardData data) {
-    final ipoObs = data.activeObligations.where((o) => o.kind == 'ipo').toList();
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.business_center_outlined, color: Color(0xFF38BDF8), size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'IPO Parties',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                'PENDING TOTAL: ${Money.format(data.ipoTotal)}',
-                style: const TextStyle(
-                  color: Color(0xFF38BDF8),
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Pending IPO party obligations & applied IPOs',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3 Member Breakdown Columns
-          Row(
-            children: (data.memberSummaries.isNotEmpty ? data.memberSummaries : [
-              const PartyMemberSummary(name: 'Tushir', slot: 1),
-              const PartyMemberSummary(name: 'Darshan', slot: 2),
-              const PartyMemberSummary(name: 'Yash Bhai', slot: 3),
-            ]).map((m) => Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.accentLine),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      m.name,
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      Money.format(m.ipoOwed),
-                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      '${m.ipoCount} owed',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-            )).toList(),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Section Title
-          const Text(
-            'PENDING IPO PARTY OBLIGATIONS',
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
 
-          if (ipoObs.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.bg.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(
-                children: const [
-                  Icon(Icons.business_center_outlined, color: Color(0xFF38BDF8), size: 28),
-                  SizedBox(height: 6),
-                  Text(
-                    'All Settled!',
-                    style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'No pending IPO party obligations currently.',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-                  ),
-                ],
-              ),
-            )
-          else
-            ...ipoObs.map((ob) => _buildObligationItem(context, ref, ob)),
-        ],
-      ),
-    );
-  }
+            obligationsAsync.when(
+              data: (obs) {
+                final pending = obs.where((o) => !o.isSettled).toList();
+                if (pending.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.done_all,
+                    title: 'No pending parties!',
+                    message: 'All obligations are settled or claimed.',
+                  );
+                }
+                return ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: pending.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final o = pending[index];
+                    final isGiver = o.fromUserId == currentUserId;
+                    final isReceiver = o.toUserId == currentUserId;
 
-  /// Upcoming Birthdays Card
-  Widget _buildUpcomingBirthdaysCard(BuildContext context, WidgetRef ref, PartyDashboardData data) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.calendar_month_outlined, color: AppColors.accent, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Upcoming Birthdays',
-                    style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              InkWell(
-                onTap: () {
-                  ref.read(moduleNavProvider.notifier).setPartyIndex(1); // Birthdays tab
-                },
-                child: const Text(
-                  'View all birthdays →',
-                  style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          if (data.upcomingBirthdays.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              alignment: Alignment.center,
-              child: const Text(
-                'No upcoming birthdays',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-              ),
-            )
-          else
-            ...data.upcomingBirthdays.take(4).map((p) => ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                radius: 16,
-                backgroundColor: const Color(0xFFFF5CA8).withValues(alpha: 0.2),
-                child: const Icon(Icons.cake, color: Color(0xFFFF5CA8), size: 16),
-              ),
-              title: Text(p.name, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: Text('Slot ${p.ownerSlot} • ${p.day}/${p.month}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-              trailing: const Text('₹100 party', style: TextStyle(color: Color(0xFFFF5CA8), fontSize: 12, fontWeight: FontWeight.bold)),
-            )),
-        ],
-      ),
-    );
-  }
-
-  /// Active & Applied IPOs Card
-  Widget _buildActiveIPOsCard(BuildContext context, WidgetRef ref, PartyDashboardData data) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.trending_up, color: Color(0xFF38BDF8), size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Active & Applied IPOs',
-                    style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              InkWell(
-                onTap: () {
-                  ref.read(moduleNavProvider.notifier).setPartyIndex(2); // IPOs tab
-                },
-                child: const Text(
-                  'Manage IPOs →',
-                  style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'IPOs applied by members & their party readiness',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-          ),
-          const SizedBox(height: 12),
-
-          if (data.recentIPOs.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              alignment: Alignment.center,
-              child: const Text(
-                'No active IPOs found',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-              ),
-            )
-          else
-            ...data.recentIPOs.map((ipo) => Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.bg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.accentLine),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        ipo.name,
-                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.bold),
+                    return Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(color: AppColors.border),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E88E5).withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: const Color(0xFF1E88E5).withValues(alpha: 0.5)),
-                        ),
-                        child: Text(
-                          ipo.type.toUpperCase(),
-                          style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 9.5, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Applied (3): Yash Bhai, Tushir, Darshan',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: const [
-                          Text('⏳ Applied — Awaiting allotment', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                        ],
-                      ),
-                      Row(
+                      child: Row(
                         children: [
-                          Text(
-                            ipo.type.toLowerCase() == 'mainboard' ? '₹50 / party' : 'Profit-based',
-                            style: const TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.bold),
+                          Icon(
+                            o.kind == 'ipo'
+                                ? Icons.trending_up
+                                : o.kind == 'birthday'
+                                    ? Icons.cake
+                                    : Icons.star,
+                            color: o.kind == 'ipo'
+                                ? AppColors.partyIpo
+                                : o.kind == 'birthday'
+                                    ? AppColors.partyBirthday
+                                    : AppColors.partySpecial,
                           ),
-                          const SizedBox(width: 8),
-                          InkWell(
-                            onTap: () => showIPODetailsModal(context, ref, ipo),
-                            child: const Text(
-                              'Details →',
-                              style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${o.fromName ?? 'Member'} owes ${o.toName ?? 'Member'}',
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${o.kind.toUpperCase()} Party • ${Money.format(o.amount)}',
+                                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                ),
+                              ],
                             ),
                           ),
+                          if (isGiver && !o.hasActiveClaim)
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              ),
+                              onPressed: () {
+                                ref.read(partyControllerProvider.notifier).claimGiven(o.id);
+                              },
+                              child: const Text('Claim Given', style: TextStyle(fontSize: 11)),
+                            ),
+                          if (isReceiver && o.hasActiveClaim)
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.income,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              ),
+                              onPressed: () {
+                                ref.read(partyControllerProvider.notifier).approveGiven(o.activeClaim!.id);
+                              },
+                              child: const Text('Approve', style: TextStyle(fontSize: 11)),
+                            ),
                         ],
                       ),
-                    ],
-                  ),
-                ],
+                    );
+                  },
+                );
+              },
+              loading: () => const LoadingView(message: 'Loading obligations...'),
+              error: (err, _) => ErrorView(message: err.toString()),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // Active IPOs Preview
+            const Text(
+              'Active IPOs',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
-            )),
-        ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+
+            iposAsync.when(
+              data: (ipos) {
+                final open = ipos.where((i) => i.status == 'open').toList();
+                if (open.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.trending_up,
+                    title: 'No open IPOs',
+                    message: 'Add an IPO above when members apply.',
+                  );
+                }
+                return Column(
+                  children: open.take(3).map((ipo) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(ipo.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                              Text(
+                                '${ipo.type.toUpperCase()} • Allotment: ${ipo.expectedAllotmentDate.day}/${ipo.expectedAllotmentDate.month}',
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.partyIpo,
+                              foregroundColor: Colors.black,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            ),
+                            onPressed: () {
+                              ref.read(partyControllerProvider.notifier).applyIPO(ipo.id);
+                            },
+                            child: const Text('Apply', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+              loading: () => const SizedBox(height: 40),
+              error: (err, _) => ErrorView(message: err.toString()),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildObligationItem(BuildContext context, WidgetRef ref, PartyObligation ob) {
+  Widget _buildSummaryCard({
+    required String title,
+    required String amount,
+    required String count,
+    required Color color,
+    required IconData icon,
+  }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.accentLine),
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${ob.fromName ?? 'Member'} owes ${ob.toName ?? 'Member'}',
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  'Kind: ${ob.kind.toUpperCase()}',
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-                ),
-              ],
-            ),
-          ),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                Money.format(ob.amount),
-                style: const TextStyle(color: AppColors.expense, fontSize: 13, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentFill,
-                  foregroundColor: AppColors.accent,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => ref.read(partyControllerProvider.notifier).claimGiven(ob.id),
-                child: const Text('Settle', style: TextStyle(fontSize: 11)),
-              ),
+              Text(title, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+              Icon(icon, color: color, size: 16),
             ],
           ),
+          const SizedBox(height: 6),
+          Text(
+            amount,
+            style: GoogleFonts.orbitron(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(count, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
         ],
       ),
     );

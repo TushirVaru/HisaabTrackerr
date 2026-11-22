@@ -188,8 +188,3 @@ class SqliteCategoryRepository implements CategoryRepository {
     );
   }
 }
-
-// Forward declaration to avoid circular import
-class TransactionRecord {
-  // This is just a forward declaration, actual class is in domain/entities
-}

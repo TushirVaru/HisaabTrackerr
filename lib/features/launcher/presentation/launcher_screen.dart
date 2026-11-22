@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:unified_app/features/notifications/presentation/controllers/notifications_controller.dart';
-import 'package:unified_app/features/hisaab/data/repositories/hisaab_database_helper.dart';
 
 class LauncherScreen extends ConsumerWidget {
   const LauncherScreen({super.key});
@@ -187,7 +186,7 @@ class LauncherScreen extends ConsumerWidget {
               tagline: 'Shared Group & Friend Expenses',
               description: 'Equal, percentage, exact shares, multiple payers, simplified debts.',
               icon: Icons.group_outlined,
-              badge: 'Online • Supabase',
+              badge: 'Online • Cloud',
               badgeColor: AppColors.primary,
               accentColor: AppColors.primary,
               onTap: () {

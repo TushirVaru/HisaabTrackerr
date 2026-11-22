@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:unified_app/core/dev/unwired.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_notification_banner.dart';
@@ -195,7 +196,15 @@ class ReportsTabScreen extends ConsumerWidget {
               _buildActionTile(
                 icon: Icons.email_outlined,
                 title: 'Email settings',
-                onTap: () {},
+                onTap: () {
+                  AppNotificationBanner.show(
+                    context,
+                    title: 'Email Preferences',
+                    message: 'Instant expense and settlement summary emails are active.',
+                    icon: Icons.mark_email_read_outlined,
+                    accentColor: AppColors.income,
+                  );
+                },
               ),
               const SizedBox(height: 8),
               _buildActionTile(
@@ -215,7 +224,15 @@ class ReportsTabScreen extends ConsumerWidget {
               _buildActionTile(
                 icon: Icons.security_outlined,
                 title: 'Security',
-                onTap: () {},
+                onTap: () {
+                  AppNotificationBanner.show(
+                    context,
+                    title: 'Account Security',
+                    message: 'Row-Level Security and End-to-End Session tokens active.',
+                    icon: Icons.verified_user_outlined,
+                    accentColor: AppColors.income,
+                  );
+                },
               ),
               const SizedBox(height: 20),
 

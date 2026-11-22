@@ -8,7 +8,6 @@ import 'package:unified_app/core/widgets/empty_state.dart';
 import 'package:unified_app/core/widgets/error_view.dart';
 import 'package:unified_app/core/widgets/loading_view.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
-import 'package:unified_app/features/notifications/data/notifications_service.dart';
 import '../controllers/notifications_controller.dart';
 
 /// Notification Center (Part 4.5, 8.3)

@@ -1,17 +1,32 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../data/auth_service.dart';
-import '../../data/profile_service.dart';
+import '../../../../core/supabase/supabase_client.dart';
 
 /// Auth status enum
 enum AuthStatus { initial, authenticated, unauthenticated, loading }
+
+class UserProfile {
+  final String id;
+  final String? displayName;
+  final String? username;
+  final String? avatarUrl;
+  final String? email;
+
+  const UserProfile({
+    this.id = '',
+    this.displayName,
+    this.username,
+    this.avatarUrl,
+    this.email,
+  });
+}
 
 /// Auth state
 class AuthState {
   final AuthStatus status;
   final String? userId;
   final String? email;
-  final Profile? profile;
+  final UserProfile? profile;
   final bool isPartyMember;
   final bool isPartyAdmin;
   final int? partySlot;
@@ -36,7 +51,7 @@ class AuthState {
     AuthStatus? status,
     String? userId,
     String? email,
-    Profile? profile,
+    UserProfile? profile,
     bool? isPartyMember,
     bool? isPartyAdmin,
     int? partySlot,
@@ -57,122 +72,108 @@ class AuthState {
   }
 }
 
-/// Provider for Supabase client
-final supabaseClientProvider = Provider<SupabaseClient>((ref) {
-  return Supabase.instance.client;
-});
-
-/// Provider for AuthService
-final authServiceProvider = Provider<AuthService>((ref) {
-  final client = ref.watch(supabaseClientProvider);
-  return AuthService(client);
-});
-
-/// Provider for ProfileService
-final profileServiceProvider = Provider<ProfileService>((ref) {
-  final client = ref.watch(supabaseClientProvider);
-  return ProfileService(client);
-});
-
 /// Auth controller using Riverpod
 class AuthController extends Notifier<AuthState> {
   @override
   AuthState build() {
-    // Check if user is already authenticated
-    final authService = ref.read(authServiceProvider);
-    final session = authService.currentSession;
-
-    if (session != null) {
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (user != null) {
       Future.microtask(() => refreshProfile());
       return AuthState(
         status: AuthStatus.authenticated,
-        userId: session.user.id,
-        email: session.user.email,
+        userId: user.id,
+        email: user.email,
+        profile: UserProfile(id: user.id, email: user.email),
       );
     }
-
     return const AuthState(status: AuthStatus.unauthenticated);
   }
 
   /// Refresh user profile and Party membership info
   Future<void> refreshProfile() async {
-    final userId = state.userId ?? ref.read(authServiceProvider).currentUserId;
-    if (userId == null) return;
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return;
 
     try {
-      final profileService = ref.read(profileServiceProvider);
-      final profile = await profileService.getProfile(userId);
-
-      // Check Party membership
-      final client = ref.read(supabaseClientProvider);
-      bool isMember = true;
-      bool isAdmin = true;
-      int? slot = 1;
-
-      try {
-        final memberRes = await client
-            .schema('party')
-            .from('members')
-            .select()
-            .eq('user_id', userId)
-            .maybeSingle();
-
-        if (memberRes != null) {
-          isMember = true;
-          slot = memberRes['slot'] as int? ?? 1;
-          isAdmin = memberRes['role'] == 'admin';
-        }
-      } catch (_) {}
-
-      state = state.copyWith(
-        profile: profile,
-        mustChangeCredentials: profile?.mustChangeCredentials ?? false,
-        isPartyMember: isMember,
-        isPartyAdmin: isAdmin,
-        partySlot: slot,
-      );
+      final res = await client.from('profiles').select().eq('id', user.id).maybeSingle();
+      if (res != null) {
+        final profile = UserProfile(
+          id: user.id,
+          email: user.email,
+          username: res['username'] as String?,
+          displayName: res['display_name'] as String?,
+          avatarUrl: res['avatar_url'] as String?,
+        );
+        state = state.copyWith(
+          profile: profile,
+          isPartyMember: res['is_party_member'] ?? false,
+          isPartyAdmin: res['is_party_admin'] ?? false,
+          partySlot: res['party_slot'],
+          mustChangeCredentials: res['must_change_credentials'] ?? false,
+        );
+      }
     } catch (_) {}
   }
 
-  /// Sign in with email and password
-  Future<bool> signIn(String email, String password) async {
+  /// Sign in with email or username and password
+  Future<bool> signIn(String emailOrUsername, String password) async {
     state = state.copyWith(status: AuthStatus.loading, error: null);
-
     try {
-      final authService = ref.read(authServiceProvider);
-      final response = await authService.signIn(email: email, password: password);
-
-      if (response.session != null) {
-        state = state.copyWith(
-          status: AuthStatus.authenticated,
-          userId: response.user!.id,
-          email: response.user!.email,
-        );
-        await refreshProfile();
-        return true;
-      } else {
-        state = state.copyWith(
-          status: AuthStatus.unauthenticated,
-          error: 'Sign in failed',
-        );
+      final client = ref.read(supabaseClientProvider);
+      if (client == null) {
+        state = state.copyWith(status: AuthStatus.unauthenticated, error: 'Auth backend not configured');
         return false;
       }
-    } on AuthException catch (e) {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        error: e.message,
+
+      String email = emailOrUsername.trim();
+      if (!email.contains('@')) {
+        final res = await client.from('profiles').select('email').eq('username', email).maybeSingle();
+        if (res != null && res['email'] != null) {
+          email = res['email'] as String;
+        }
+      }
+
+      final authResponse = await client.auth.signInWithPassword(
+        email: email,
+        password: password,
       );
+
+      final user = authResponse.user;
+      if (user != null) {
+        final profileRes = await client.from('profiles').select().eq('id', user.id).maybeSingle();
+        final profile = profileRes != null
+            ? UserProfile(
+                id: user.id,
+                email: user.email,
+                username: profileRes['username'] as String?,
+                displayName: profileRes['display_name'] as String?,
+                avatarUrl: profileRes['avatar_url'] as String?,
+              )
+            : UserProfile(id: user.id, email: user.email);
+
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          userId: user.id,
+          email: user.email,
+          profile: profile,
+          isPartyMember: profileRes?['is_party_member'] ?? false,
+          isPartyAdmin: profileRes?['is_party_admin'] ?? false,
+          partySlot: profileRes?['party_slot'],
+          mustChangeCredentials: profileRes?['must_change_credentials'] ?? false,
+        );
+        return true;
+      }
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: 'Invalid credentials');
       return false;
     } catch (e) {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        error: e.toString(),
-      );
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());
       return false;
     }
   }
 
-  /// Sign up supporting named or positional arguments
+  /// Sign up supporting named arguments
   Future<bool> signUp({
     required String email,
     required String password,
@@ -180,43 +181,35 @@ class AuthController extends Notifier<AuthState> {
     String? displayName,
   }) async {
     state = state.copyWith(status: AuthStatus.loading, error: null);
-
     try {
-      final authService = ref.read(authServiceProvider);
-      final response = await authService.signUp(
-        email: email,
+      final client = ref.read(supabaseClientProvider);
+      if (client == null) {
+        state = state.copyWith(status: AuthStatus.unauthenticated, error: 'Auth backend not configured');
+        return false;
+      }
+
+      final authResponse = await client.auth.signUp(
+        email: email.trim(),
         password: password,
-        username: username,
-        displayName: displayName,
+        data: {
+          if (username != null) 'username': username.trim(),
+          if (displayName != null) 'display_name': displayName.trim(),
+        },
       );
 
-      if (response.session != null) {
-        state = state.copyWith(
+      final user = authResponse.user;
+      if (user != null) {
+        state = AuthState(
           status: AuthStatus.authenticated,
-          userId: response.user!.id,
-          email: response.user!.email,
-        );
-        await refreshProfile();
-        return true;
-      } else {
-        // Email confirmation required
-        state = state.copyWith(
-          status: AuthStatus.unauthenticated,
-          error: null,
+          userId: user.id,
+          email: user.email,
+          profile: UserProfile(id: user.id, email: user.email, username: username, displayName: displayName),
         );
         return true;
       }
-    } on AuthException catch (e) {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        error: e.message,
-      );
       return false;
     } catch (e) {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        error: e.toString(),
-      );
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());
       return false;
     }
   }
@@ -224,22 +217,60 @@ class AuthController extends Notifier<AuthState> {
   /// Sign out
   Future<void> signOut() async {
     try {
-      final authService = ref.read(authServiceProvider);
-      await authService.signOut();
-      state = const AuthState(status: AuthStatus.unauthenticated);
-    } catch (e) {
-      state = state.copyWith(error: e.toString());
-    }
+      final client = ref.read(supabaseClientProvider);
+      await client?.auth.signOut();
+    } catch (_) {}
+    state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
   /// Reset password
   Future<bool> resetPassword(String email) async {
     try {
-      final authService = ref.read(authServiceProvider);
-      await authService.resetPassword(email);
+      final client = ref.read(supabaseClientProvider);
+      await client?.auth.resetPasswordForEmail(email.trim());
       return true;
-    } on AuthException catch (e) {
-      state = state.copyWith(error: e.message);
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
+  /// Send OTP for secure account setup
+  Future<bool> sendSecureAccountOtp(String email) async {
+    try {
+      final client = ref.read(supabaseClientProvider);
+      await client?.auth.resend(type: OtpType.emailChange, email: email.trim());
+      return true;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
+  /// Verify and complete secure account credential update
+  Future<bool> verifyAndCompleteSecureAccount({
+    required String newUsername,
+    required String newPassword,
+    required String email,
+    required String otp,
+  }) async {
+    state = state.copyWith(status: AuthStatus.loading, error: null);
+    try {
+      final client = ref.read(supabaseClientProvider);
+      if (client == null) return false;
+
+      await client.auth.updateUser(UserAttributes(password: newPassword, email: email.trim()));
+      if (state.userId != null) {
+        await client.from('profiles').update({
+          'username': newUsername.trim(),
+          'must_change_credentials': false,
+        }).eq('id', state.userId!);
+      }
+
+      await refreshProfile();
+      return true;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
       return false;
     }
   }

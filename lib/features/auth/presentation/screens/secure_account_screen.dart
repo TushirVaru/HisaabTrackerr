@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/validators.dart';
 import 'package:unified_app/core/widgets/app_button.dart';
 import 'package:unified_app/core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
+import 'package:unified_app/core/dev/unwired.dart';
 
 /// Party first-login flow (Secure Account) - Part 4.1
 /// Forced when must_change_credentials = true.
@@ -38,10 +38,8 @@ class _SecureAccountScreenState extends ConsumerState<SecureAccountScreen> {
   @override
   void initState() {
     super.initState();
-    final profile = ref.read(authControllerProvider).profile;
-    if (profile != null) {
-      _usernameController.text = profile.username;
-    }
+    // Initialized empty for Phase 0
+    _usernameController.text = '';
   }
 
   @override
@@ -56,34 +54,18 @@ class _SecureAccountScreenState extends ConsumerState<SecureAccountScreen> {
 
   Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
-
-    if (_passwordController.text != _confirmPasswordController.text) {
-      setState(() => _errorMessage = 'Passwords do not match');
-      return;
-    }
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
-    try {
-      final authService = ref.read(authServiceProvider);
-      // Update email/password on auth user (triggers verification email)
-      await authService.updateUser(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
-
+    final email = _emailController.text.trim();
+    final ok = await ref.read(authControllerProvider.notifier).sendSecureAccountOtp(email);
+    if (mounted) {
       setState(() {
-        _otpSent = true;
+        _isLoading = false;
+        _otpSent = ok;
+        if (!ok) _errorMessage = 'Failed to send verification code';
       });
-    } on AuthException catch (e) {
-      setState(() => _errorMessage = e.message);
-    } catch (e) {
-      setState(() => _errorMessage = 'Failed to send OTP: $e');
-    } finally {
-      setState(() => _isLoading = false);
     }
   }
 
@@ -93,46 +75,23 @@ class _SecureAccountScreenState extends ConsumerState<SecureAccountScreen> {
       setState(() => _errorMessage = 'Please enter the 6-digit verification code');
       return;
     }
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
-    try {
-      final authService = ref.read(authServiceProvider);
-      final profileService = ref.read(profileServiceProvider);
-
-      // Verify email OTP
-      await authService.verifyEmailOtp(
-        email: _emailController.text.trim(),
-        token: otp,
-        type: OtpType.emailChange,
-      );
-
-      // Update profile username and clear mustChangeCredentials flag
-      await profileService.updateProfile(
-        username: _usernameController.text.trim(),
-        mustChangeCredentials: false,
-      );
-
-      // Refresh auth controller state
-      await ref.read(authControllerProvider.notifier).refreshProfile();
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account secured successfully! Welcome to Party Tracker.'),
-          backgroundColor: AppColors.secondary,
-        ),
-      );
-      context.go('/');
-    } on AuthException catch (e) {
-      setState(() => _errorMessage = e.message);
-    } catch (e) {
-      setState(() => _errorMessage = 'Verification failed: $e');
-    } finally {
+    final ok = await ref.read(authControllerProvider.notifier).verifyAndCompleteSecureAccount(
+      newUsername: _usernameController.text.trim(),
+      newPassword: _passwordController.text,
+      email: _emailController.text.trim(),
+      otp: otp,
+    );
+    if (mounted) {
       setState(() => _isLoading = false);
+      if (ok) {
+        context.go('/party');
+      } else {
+        setState(() => _errorMessage = 'Verification failed');
+      }
     }
   }
 

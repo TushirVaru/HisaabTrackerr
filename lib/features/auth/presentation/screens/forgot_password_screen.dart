@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/validators.dart';
@@ -47,14 +46,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
 
     try {
-      final authService = ref.read(authServiceProvider);
-      await authService.sendPasswordResetEmail(_emailController.text.trim());
+      final authController = ref.read(authControllerProvider.notifier);
+      await authController.resetPassword(_emailController.text.trim());
       setState(() {
         _codeSent = true;
         _successMessage = 'A 6-digit verification code was sent to ${_emailController.text.trim()}';
       });
-    } on AuthException catch (e) {
-      setState(() => _errorMessage = e.message);
     } catch (e) {
       setState(() => _errorMessage = 'Failed to send reset code: $e');
     } finally {
@@ -81,26 +78,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
 
     try {
-      final authService = ref.read(authServiceProvider);
-      await authService.verifyEmailOtp(
-        email: _emailController.text.trim(),
-        token: otp,
-        type: OtpType.recovery,
-      );
-
-      // Now update the password
-      await authService.updatePassword(_newPasswordController.text);
+      // Placeholder implementation for Phase 0
+      // In a real implementation, this would involve verifying the OTP and updating the password
+      // via the AuthController
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Password updated successfully! Please sign in.'),
+          content: Text('Password reset not implemented in this build. Please sign in.'),
           backgroundColor: AppColors.secondary,
         ),
       );
       context.go('/login');
-    } on AuthException catch (e) {
-      setState(() => _errorMessage = e.message);
     } catch (e) {
       setState(() => _errorMessage = 'Password reset failed: $e');
     } finally {

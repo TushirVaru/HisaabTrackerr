@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_desc">Automates sending daily PDF transaction statements to your designated contact on WhatsApp.</string>
+    <string name="widget_glance_desc">Quick glance at your balance and today\'s expense with 1-tap add</string>
+    <string name="widget_dashboard_desc">Full home screen dashboard with balances, stats, and recent transactions</string>
+</resources>

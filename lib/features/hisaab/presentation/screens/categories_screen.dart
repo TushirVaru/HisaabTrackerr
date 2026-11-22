@@ -322,9 +322,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> with Single
 
   Widget _buildCategoryRow(Category category, String type) {
     Color itemColor = AppColors.accent;
-    if (category.color != null) {
+    if (category.color.isNotEmpty) {
       try {
-        itemColor = Color(int.parse(category.color!));
+        var hex = category.color.replaceAll('#', '');
+        if (hex.length == 6) hex = 'FF$hex';
+        itemColor = Color(int.parse(hex, radix: 16));
       } catch (_) {}
     }
 
