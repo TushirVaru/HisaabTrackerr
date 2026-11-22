@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
+import 'package:unified_app/core/widgets/app_logo.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:unified_app/features/notifications/presentation/controllers/notifications_controller.dart';
 
@@ -18,18 +19,11 @@ class LauncherScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.hub_outlined, color: AppColors.primary, size: 22),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            const Text(
-              'Unified App',
+          children: const [
+            AppLogo(size: 28),
+            SizedBox(width: AppSpacing.sm),
+            Text(
+              'Unified Hub',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.5,

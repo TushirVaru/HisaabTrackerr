@@ -12,5 +12,12 @@ void main() async {
   await Env.init();
   await SupabaseService.init();
 
-  runApp(const ProviderScope(child: UnifiedApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        showSplashProvider.overrideWith((ref) => true),
+      ],
+      child: const UnifiedApp(),
+    ),
+  );
 }

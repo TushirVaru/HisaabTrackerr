@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../../core/theme/app_colors.dart';
 import 'nav_pill_item.dart';
 
@@ -14,28 +13,33 @@ class LocalTabItem {
 }
 
 /// Upper bar in the two stacked bottom bars (Part 2A.4):
-/// Positioned directly above GlobalBottomBar.
+/// Positioned directly above GlobalBottomBar with enhanced HUD styling.
 class LocalBottomBar extends StatelessWidget {
   final List<LocalTabItem> tabs;
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
+  final Color? accentColor;
 
   const LocalBottomBar({
     super.key,
     required this.tabs,
     required this.currentIndex,
     required this.onTabSelected,
+    this.accentColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final activeColor = accentColor ?? AppColors.accent;
+
     return Container(
-      height: 60,
+      height: 56,
       clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(
-        color: AppColors.bar,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F1420).withValues(alpha: 0.94),
         border: Border(
-          top: BorderSide(color: AppColors.accentLine, width: 1),
+          top: BorderSide(color: activeColor.withValues(alpha: 0.25), width: 1),
+          bottom: BorderSide(color: activeColor.withValues(alpha: 0.15), width: 0.8),
         ),
       ),
       child: Row(
@@ -47,6 +51,7 @@ class LocalBottomBar extends StatelessWidget {
               label: tabs[i].label,
               isSelected: currentIndex == i,
               onTap: () => onTabSelected(i),
+              accentColor: activeColor,
             ),
         ],
       ),

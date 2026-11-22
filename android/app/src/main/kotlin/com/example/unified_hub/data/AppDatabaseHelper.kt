@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub.data
+package com.example.unified_hub.data
 
 import android.content.ContentValues
 import android.content.Context

@@ -16,6 +16,7 @@ import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/secure_account_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/profile/presentation/screens/hisaab_settings_screen.dart';
+import '../../features/splash/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../theme/app_colors.dart';
 
@@ -36,6 +37,7 @@ class Routes {
   static const String hisaabImportStatement = '/hisaab/import-statement';
   static const String splitAddExpense = '/split/add-expense';
   static const String splitSettleUp = '/split/settle-up';
+  static const String splash = '/splash';
 }
 
 class RouterNotifier extends ChangeNotifier {
@@ -176,6 +178,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           context: context,
           state: state,
           child: const SettleUpScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.splash,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: SplashScreen(
+            onCompleted: () => context.go(Routes.hisaab),
+          ),
         ),
       ),
 
