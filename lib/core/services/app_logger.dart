@@ -48,10 +48,12 @@ class AppLogger {
     _scheduleFlush();
   }
 
+  /// Records a route navigation event to the activity log.
   void logNavigation(String event, String route) {
     log('NAV', event, details: {'route': route});
   }
 
+  /// Records an error and top stack frames to the activity log.
   void logError(String source, Object error, [StackTrace? stack]) {
     log(
       'ERROR',
