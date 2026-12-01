@@ -324,6 +324,7 @@ All new code written for this unified app.
 
 ---
 
-**Last Updated**: 2026-11-21  
+**Last Updated**: 2026-12-01  
+**UI System**: Unified Dark Fintech Theme (`Plus Jakarta Sans` + `Inter`), thumb-reachable module tabs, instant debit/credit popup alerts, and persistent local activity logging (`hisaab_activity.log`).  
 **Flutter Version**: Stable  
 **Dart Version**: 3.12+
