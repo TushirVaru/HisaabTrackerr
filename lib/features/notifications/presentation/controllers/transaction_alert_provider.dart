@@ -46,10 +46,12 @@ final latestTransactionAlertProvider = StateProvider<TransactionAlertEvent?>((re
 class LocalTransactionAlertsNotifier extends StateNotifier<List<TransactionAlertEvent>> {
   LocalTransactionAlertsNotifier() : super(const []);
 
+  /// Prepends a new alert and trims history to the 50 most recent events.
   void addAlert(TransactionAlertEvent event) {
     state = [event, ...state].take(50).toList();
   }
 
+  /// Marks all local ledger alerts as read.
   void markAllRead() {
     state = state.map((e) => e.copyWith(isRead: true)).toList();
   }
