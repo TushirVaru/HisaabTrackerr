@@ -93,34 +93,49 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     final categoriesState = ref.watch(categoriesControllerProvider);
     final accountsState = ref.watch(accountsControllerProvider);
 
+    final monthRecords = recordsState.records.where((r) {
+      return r.date.year == _selectedMonth.year && r.date.month == _selectedMonth.month;
+    }).toList();
+
     return Scaffold(
       backgroundColor: p.bg,
-      body: RefreshIndicator(
-        color: p.accent,
-        onRefresh: () async {
-          _loadRecordsForCurrentMonth();
-          ref.read(accountsControllerProvider.notifier).loadAccounts();
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity < -250) {
+            _changeMonth(1);
+          } else if (velocity > 250) {
+            _changeMonth(-1);
+          }
         },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _buildTopBar(p)),
-            SliverToBoxAdapter(child: _buildHeroCashflow(p, recordsState.records)),
-            SliverToBoxAdapter(child: _buildFilterStrip(p, recordsState.records)),
-            if (recordsState.isLoading)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2)),
-              )
-            else if (recordsState.records.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _buildEmptyState(p),
-              )
-            else
-              _buildGroupedSliverList(p, recordsState.records, categoriesState, accountsState),
-            const SliverToBoxAdapter(child: SizedBox(height: 96)),
-          ],
+        child: RefreshIndicator(
+          color: p.accent,
+          onRefresh: () async {
+            _loadRecordsForCurrentMonth();
+            ref.read(accountsControllerProvider.notifier).loadAccounts();
+          },
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _buildTopBar(p)),
+              SliverToBoxAdapter(child: _buildHeroCashflow(p, monthRecords)),
+              SliverToBoxAdapter(child: _buildFilterStrip(p, monthRecords)),
+              if (recordsState.isLoading)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2)),
+                )
+              else if (monthRecords.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildEmptyState(p),
+                )
+              else
+                _buildGroupedSliverList(p, monthRecords, categoriesState, accountsState),
+              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+            ],
+          ),
         ),
       ),
     );
@@ -258,19 +273,23 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   }
 
   Widget _buildHeroCashflow(AppPalette p, List<TransactionRecord> records) {
-    double expense = 0;
-    double income = 0;
+    int expensePaise = 0;
+    int incomePaise = 0;
     for (final r in records) {
       if (r.isCredit) {
-        income += r.amountInRupees;
+        incomePaise += r.amount;
       } else {
-        expense += r.amountInRupees;
+        expensePaise += r.amount;
       }
     }
 
-    final net = income - expense;
-    final totalFlow = income + expense;
-    final incomeRatio = totalFlow > 0 ? (income / totalFlow).clamp(0.0, 1.0) : 0.5;
+    final int netPaise = incomePaise - expensePaise;
+    final int totalFlowPaise = incomePaise + expensePaise;
+    final double incomeRatio = totalFlowPaise > 0 ? (incomePaise / totalFlowPaise).clamp(0.0, 1.0) : 0.5;
+
+    final double net = netPaise / 100.0;
+    final double income = incomePaise / 100.0;
+    final double expense = expensePaise / 100.0;
 
     final formatted = NumberFormat('#,##0.00', 'en_IN').format(net.abs());
     final parts = formatted.split('.');
@@ -323,17 +342,17 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             borderRadius: BorderRadius.circular(3),
             child: SizedBox(
               height: 4,
-              child: totalFlow <= 0
+              child: totalFlowPaise <= 0
                   ? Container(color: p.border)
                   : Row(
                       children: [
-                        if (income > 0)
+                        if (incomePaise > 0)
                           Expanded(
                             flex: (incomeRatio * 1000).round().clamp(1, 1000),
                             child: Container(color: p.income),
                           ),
-                        if (income > 0 && expense > 0) const SizedBox(width: 2),
-                        if (expense > 0)
+                        if (incomePaise > 0 && expensePaise > 0) const SizedBox(width: 2),
+                        if (expensePaise > 0)
                           Expanded(
                             flex: ((1 - incomeRatio) * 1000).round().clamp(1, 1000),
                             child: Container(color: p.expense),
@@ -345,9 +364,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           const SizedBox(height: 10),
           Row(
             children: [
-              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##0', 'en_IN').format(income)}'),
+              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##0.00', 'en_IN').format(income)}'),
               const SizedBox(width: 20),
-              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##0', 'en_IN').format(expense)}'),
+              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##0.00', 'en_IN').format(expense)}'),
             ],
           ),
         ],
@@ -450,10 +469,14 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             dateLabel = DateFormat('EEE, d MMM').format(date);
           }
 
-          double dayNet = 0;
+          int dayNetPaise = 0;
           for (final r in dayRecords) {
-            dayNet += r.isCredit ? r.amountInRupees : -r.amountInRupees;
+            dayNetPaise += r.isCredit ? r.amount : -r.amount;
           }
+          final dayNetAbs = dayNetPaise.abs() / 100.0;
+          final dayNetFormatted = (dayNetPaise % 100 == 0)
+              ? NumberFormat('#,##0', 'en_IN').format(dayNetAbs)
+              : NumberFormat('#,##0.00', 'en_IN').format(dayNetAbs);
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
@@ -474,11 +497,11 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                         ),
                       ),
                       Text(
-                        '${dayNet >= 0 ? '+' : '-'}₹${dayNet.abs().toStringAsFixed(0)}',
+                        '${dayNetPaise >= 0 ? '+' : '-'}₹$dayNetFormatted',
                         style: GoogleFonts.inter(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: dayNet >= 0 ? p.income : p.textMuted,
+                          color: dayNetPaise >= 0 ? p.income : p.textMuted,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),

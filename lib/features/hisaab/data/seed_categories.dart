@@ -42,8 +42,10 @@ class SeedCategories {
     SeedCategoryItem(name: 'Social', icon: 'people', color: '#673AB7', type: 'expense', sortOrder: 13),
     SeedCategoryItem(name: 'Sport', icon: 'fitness_center', color: '#8BC34A', type: 'expense', sortOrder: 14),
     SeedCategoryItem(name: 'Tax', icon: 'account_balance', color: '#FF5252', type: 'expense', sortOrder: 15),
-    SeedCategoryItem(name: 'Transfer', icon: 'swap_horiz', color: '#546E7A', type: 'expense', sortOrder: 16),
-    SeedCategoryItem(name: 'Other', icon: 'category', color: '#9E9E9E', type: 'expense', sortOrder: 17),
+    SeedCategoryItem(name: 'Credit Card', icon: 'credit_card', color: '#6366F1', type: 'expense', sortOrder: 16),
+    SeedCategoryItem(name: 'Debit Card', icon: 'debit_card', color: '#0EA5E9', type: 'expense', sortOrder: 17),
+    SeedCategoryItem(name: 'Transfer', icon: 'swap_horiz', color: '#546E7A', type: 'expense', sortOrder: 18),
+    SeedCategoryItem(name: 'Other', icon: 'category', color: '#9E9E9E', type: 'expense', sortOrder: 19),
   ];
 
   static const List<SeedCategoryItem> incomeCategories = [

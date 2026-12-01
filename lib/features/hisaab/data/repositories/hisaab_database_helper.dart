@@ -123,6 +123,21 @@ class HisaabDatabaseHelper {
       for (final cat in SeedCategories.incomeCategories) {
         await db.insert(DbConstants.tableCategories, cat.toMap());
       }
+    } else {
+      // Ensure newly added Credit Card & Debit Card categories exist for existing users
+      for (final cardCat in SeedCategories.expenseCategories.where(
+        (c) => c.name == 'Credit Card' || c.name == 'Debit Card',
+      )) {
+        final existing = await db.query(
+          DbConstants.tableCategories,
+          where: 'LOWER(${DbConstants.colCategoryName}) = ? AND ${DbConstants.colCategoryType} = ?',
+          whereArgs: [cardCat.name.toLowerCase(), cardCat.type],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await db.insert(DbConstants.tableCategories, cardCat.toMap());
+        }
+      }
     }
   }
 }

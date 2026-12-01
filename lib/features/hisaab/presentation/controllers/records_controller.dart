@@ -3,6 +3,7 @@ import '../../domain/entities/record.dart';
 import '../../data/repositories/record_repository.dart';
 import '../../data/repositories/sqlite_record_repository.dart';
 import '../../../notifications/presentation/controllers/transaction_alert_provider.dart';
+import '../../../../core/services/app_logger.dart';
 
 /// Provider for RecordRepository
 final recordRepositoryProvider = Provider<RecordRepository>((ref) {
@@ -61,6 +62,11 @@ class RecordsController extends Notifier<RecordsState> {
       final repo = ref.read(recordRepositoryProvider);
       await repo.createRecord(record);
       await loadRecords(filter: state.filter);
+      AppLogger.instance.log(
+        'LEDGER',
+        'Transaction added',
+        details: {'type': record.type, 'amountPaise': record.amount, 'merchant': record.merchant},
+      );
 
       // Emit auto-popup & notification feed event for debit/credit operations
       final alert = TransactionAlertEvent(
@@ -105,6 +111,7 @@ class RecordsController extends Notifier<RecordsState> {
       final repo = ref.read(recordRepositoryProvider);
       final deleted = await repo.deleteAllRecords();
       await loadRecords(filter: state.filter);
+      AppLogger.instance.log('LEDGER', 'Cleared all history', details: {'deletedCount': deleted});
       return deleted;
     } catch (e) {
       state = state.copyWith(error: e.toString());
@@ -140,6 +147,13 @@ class RecordsController extends Notifier<RecordsState> {
 /// Provider for RecordsController
 final recordsControllerProvider =
     NotifierProvider<RecordsController, RecordsState>(RecordsController.new);
+
+/// Provider for all unfiltered records (used by Analysis & Budgets without clobbering RecordsScreen's month filter)
+final allRecordsProvider = FutureProvider<List<TransactionRecord>>((ref) async {
+  ref.watch(recordsControllerProvider);
+  final repo = ref.read(recordRepositoryProvider);
+  return repo.getRecords();
+});
 
 /// Provider for pending records
 final pendingRecordsProvider = FutureProvider<List<TransactionRecord>>((ref) async {

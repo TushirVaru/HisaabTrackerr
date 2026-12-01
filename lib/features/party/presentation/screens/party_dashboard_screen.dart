@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:unified_app/core/services/app_logger.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/money.dart';
 import 'package:unified_app/core/widgets/app_button.dart';
@@ -62,6 +63,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                 final name = nameController.text.trim();
                 if (name.isEmpty) return;
                 Navigator.pop(ctx);
+                AppLogger.instance.log('PARTY', 'Creating IPO', details: {'name': name, 'type': type});
                 ref.read(partyControllerProvider.notifier).createIPO(
                       name: name,
                       type: type,
@@ -93,6 +95,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: p.partySpecial),
             onPressed: () {
               Navigator.pop(ctx);
+              AppLogger.instance.log('PARTY', 'Declared special party');
               ref.read(partyControllerProvider.notifier).declareSpecialParty();
             },
             child: const Text('Declare party'),
@@ -113,7 +116,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       body: RefreshIndicator(
-        color: p.accent,
+        color: p.partyBirthday,
         onRefresh: () async {
           ref.invalidate(partyObligationsProvider);
           ref.invalidate(partyIPOsProvider);
@@ -157,8 +160,9 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            // Open-canvas metrics
+            const SizedBox(height: 16),
+
+            // Elevated split balance container (same placement, richer polish)
             obligationsAsync.when(
               data: (obs) {
                 final owedByMe = obs.where((o) => o.fromUserId == currentUserId && !o.isSettled).toList();
@@ -166,59 +170,89 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                 final myOwedPaise = owedByMe.fold<int>(0, (sum, o) => sum + o.amount);
                 final toMePaise = owedToMe.fold<int>(0, (sum, o) => sum + o.amount);
 
-                return Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('You owe', style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary)),
-                          const SizedBox(height: 4),
-                          Text(
-                            Money.format(myOwedPaise),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: p.expense,
-                              letterSpacing: -0.6,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          Text('${owedByMe.length} pending', style: GoogleFonts.inter(fontSize: 12, color: p.textMuted)),
-                        ],
-                      ),
-                    ),
-                    Container(width: 1, height: 48, color: p.border),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 20),
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Owed to you', style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary)),
-                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(color: p.expense, shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 6),
+                                Text('You owe', style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
                             Text(
-                              Money.format(toMePaise),
+                              Money.format(myOwedPaise),
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 24,
+                                fontSize: 23,
                                 fontWeight: FontWeight.w700,
-                                color: p.income,
+                                color: p.expense,
                                 letterSpacing: -0.6,
                                 fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
-                            Text('${owedToMe.length} pending', style: GoogleFonts.inter(fontSize: 12, color: p.textMuted)),
+                            const SizedBox(height: 2),
+                            Text('${owedByMe.length} pending', style: GoogleFonts.inter(fontSize: 11, color: p.textMuted)),
                           ],
                         ),
                       ),
-                    ),
-                  ],
+                      Container(width: 1, height: 54, color: p.border),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(color: p.income, shape: BoxShape.circle),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text('Owed to you', style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary)),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                Money.format(toMePaise),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.income,
+                                  letterSpacing: -0.6,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text('${owedToMe.length} pending', style: GoogleFonts.inter(fontSize: 11, color: p.textMuted)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
-              loading: () => const SizedBox(height: 70, child: Center(child: CircularProgressIndicator())),
+              loading: () => const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
               error: (err, _) => ErrorView(message: err.toString()),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -249,7 +283,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
               onPressed: () => _showDeclareSpecialPartyDialog(context),
               height: 44,
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
             Text(
               'Pending obligations',
               style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
@@ -268,7 +302,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                 return Container(
                   decoration: BoxDecoration(
                     color: p.surface,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: p.border),
                   ),
                   child: Column(
@@ -285,17 +319,26 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                                   : p.partySpecial;
 
                           return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                             child: Row(
                               children: [
-                                Icon(
-                                  o.kind == 'ipo'
-                                      ? Icons.trending_up_rounded
-                                      : o.kind == 'birthday'
-                                          ? Icons.cake_outlined
-                                          : Icons.star_outline_rounded,
-                                  color: kindColor,
-                                  size: 20,
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: kindColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(color: kindColor.withValues(alpha: 0.25)),
+                                  ),
+                                  child: Icon(
+                                    o.kind == 'ipo'
+                                        ? Icons.trending_up_rounded
+                                        : o.kind == 'birthday'
+                                            ? Icons.cake_outlined
+                                            : Icons.star_outline_rounded,
+                                    color: kindColor,
+                                    size: 18,
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -304,27 +347,34 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                                     children: [
                                       Text(
                                         '${o.fromName ?? 'Member'} owes ${o.toName ?? 'Member'}',
-                                        style: GoogleFonts.inter(
+                                        style: GoogleFonts.plusJakartaSans(
                                           color: p.textPrimary,
-                                          fontWeight: FontWeight.w500,
+                                          fontWeight: FontWeight.w600,
                                           fontSize: 14,
                                         ),
                                       ),
+                                      const SizedBox(height: 2),
                                       Text(
                                         '${o.kind.toUpperCase()} · ${Money.format(o.amount)}',
-                                        style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                                        style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12),
                                       ),
                                     ],
                                   ),
                                 ),
                                 if (isGiver && !o.hasActiveClaim)
                                   TextButton(
-                                    onPressed: () => ref.read(partyControllerProvider.notifier).claimGiven(o.id),
+                                    onPressed: () {
+                                      AppLogger.instance.log('PARTY', 'Claimed obligation given', details: {'id': o.id});
+                                      ref.read(partyControllerProvider.notifier).claimGiven(o.id);
+                                    },
                                     child: const Text('Claim'),
                                   ),
                                 if (isReceiver && o.hasActiveClaim)
                                   TextButton(
-                                    onPressed: () => ref.read(partyControllerProvider.notifier).approveGiven(o.activeClaim!.id),
+                                    onPressed: () {
+                                      AppLogger.instance.log('PARTY', 'Approved obligation', details: {'claimId': o.activeClaim!.id});
+                                      ref.read(partyControllerProvider.notifier).approveGiven(o.activeClaim!.id);
+                                    },
                                     child: Text('Approve', style: TextStyle(color: p.income)),
                                   ),
                               ],
@@ -332,7 +382,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                           );
                         }),
                         if (i < pending.length - 1)
-                          Divider(height: 1, indent: 46, endIndent: 16, color: p.border),
+                          Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
                       ],
                     ],
                   ),
@@ -341,7 +391,7 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
               loading: () => const LoadingView(message: 'Loading obligations...'),
               error: (err, _) => ErrorView(message: err.toString()),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
             Text(
               'Active IPOs',
               style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
@@ -361,39 +411,53 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                 return Container(
                   decoration: BoxDecoration(
                     color: p.surface,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: p.border),
                   ),
                   child: Column(
                     children: [
                       for (int i = 0; i < shown.length; i++) ...[
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                           child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    shown[i].name,
-                                    style: GoogleFonts.inter(fontWeight: FontWeight.w500, color: p.textPrimary),
-                                  ),
-                                  Text(
-                                    '${shown[i].type.toUpperCase()} · Allotment ${shown[i].expectedAllotmentDate.day}/${shown[i].expectedAllotmentDate.month}',
-                                    style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
-                                  ),
-                                ],
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: p.partyIpo.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(Icons.trending_up_rounded, color: p.partyIpo, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      shown[i].name,
+                                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: p.textPrimary),
+                                    ),
+                                    Text(
+                                      '${shown[i].type.toUpperCase()} · Allotment ${shown[i].expectedAllotmentDate.day}/${shown[i].expectedAllotmentDate.month}',
+                                      style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
                               ),
                               TextButton(
-                                onPressed: () => ref.read(partyControllerProvider.notifier).applyIPO(shown[i].id),
+                                onPressed: () {
+                                  AppLogger.instance.log('PARTY', 'Applied for IPO', details: {'id': shown[i].id, 'name': shown[i].name});
+                                  ref.read(partyControllerProvider.notifier).applyIPO(shown[i].id);
+                                },
                                 child: const Text('Apply'),
                               ),
                             ],
                           ),
                         ),
                         if (i < shown.length - 1)
-                          Divider(height: 1, indent: 14, endIndent: 14, color: p.border),
+                          Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
                       ],
                     ],
                   ),

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/entities/category.dart';
 import '../controllers/categories_controller.dart';
+import '../widgets/hisaab_icon_helper.dart';
 
 void showAddCategoryDialog(
   BuildContext context,
@@ -26,6 +27,7 @@ void showAddCategoryDialog(
     '0xFF0891B2',
   ];
   String selectedColor = existingCategory?.color ?? defaultColors.first;
+  String selectedIcon = existingCategory?.icon ?? 'category';
 
   showDialog(
     context: context,
@@ -84,6 +86,36 @@ void showAddCategoryDialog(
                 ],
               ),
               const SizedBox(height: 14),
+              Text('Icon', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in HisaabIconHelper.selectableCategoryIcons.take(16))
+                    GestureDetector(
+                      onTap: () => setDialogState(() => selectedIcon = entry.key),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: selectedIcon == entry.key ? p.accentSoft : p.surfaceElevated,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: selectedIcon == entry.key ? p.accent : p.border,
+                            width: 1,
+                          ),
+                        ),
+                        child: Icon(
+                          entry.value,
+                          size: 18,
+                          color: selectedIcon == entry.key ? p.accent : p.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
               Text('Color', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
               const SizedBox(height: 8),
               Wrap(
@@ -122,12 +154,17 @@ void showAddCategoryDialog(
                 ref.read(categoriesControllerProvider.notifier).createCategory(
                       name: name,
                       type: type,
-                      icon: 'category',
+                      icon: selectedIcon,
                       color: selectedColor,
                     );
               } else {
                 ref.read(categoriesControllerProvider.notifier).updateCategory(
-                      existingCategory.copyWith(name: name, type: type, color: selectedColor),
+                      existingCategory.copyWith(
+                        name: name,
+                        type: type,
+                        icon: selectedIcon,
+                        color: selectedColor,
+                      ),
                     );
               }
               Navigator.pop(ctx);
@@ -276,11 +313,19 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> with Single
       child: Row(
         children: [
           Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(color: itemColor, shape: BoxShape.circle),
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: itemColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              HisaabIconHelper.categoryIcon(category.icon, fallbackName: category.name),
+              color: itemColor,
+              size: 18,
+            ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Text(
               category.name,

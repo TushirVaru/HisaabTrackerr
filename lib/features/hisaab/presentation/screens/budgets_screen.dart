@@ -109,7 +109,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   void _refresh() {
     ref.read(budgetsControllerProvider.notifier).loadBudgets(_monthKey);
     ref.read(categoriesControllerProvider.notifier).loadCategories();
-    ref.read(recordsControllerProvider.notifier).loadRecords();
+    ref.invalidate(allRecordsProvider);
   }
 
   void _changeMonth(int delta) {
@@ -124,16 +124,17 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final p = context.palette;
     final budgetsState = ref.watch(budgetsControllerProvider);
     final categoriesState = ref.watch(categoriesControllerProvider);
-    final recordsState = ref.watch(recordsControllerProvider);
+    final allRecords = ref.watch(allRecordsProvider).valueOrNull ?? [];
 
-    final spendingMap = <int, double>{};
-    for (final r in recordsState.records) {
+    final spendingPaiseMap = <int, int>{};
+    for (final r in allRecords) {
       if (r.isDebit && r.categoryId != null) {
         if (r.date.year == _selectedMonth.year && r.date.month == _selectedMonth.month) {
-          spendingMap[r.categoryId!] = (spendingMap[r.categoryId!] ?? 0) + r.amountInRupees;
+          spendingPaiseMap[r.categoryId!] = (spendingPaiseMap[r.categoryId!] ?? 0) + r.amount;
         }
       }
     }
+    final spendingMap = spendingPaiseMap.map((k, v) => MapEntry(k, v / 100.0));
 
     final budgetMap = <int, Budget>{};
     for (final b in budgetsState.budgets) {

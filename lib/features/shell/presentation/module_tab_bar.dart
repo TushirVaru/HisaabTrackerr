@@ -12,7 +12,7 @@ class ModuleTabItem {
   });
 }
 
-/// Editorial underline tab bar — clean, airy, zero bubbly pill clutter.
+/// Thumb-reachable module tab bar positioned directly above the global bottom bar.
 class ModuleTabBar extends StatelessWidget {
   final List<ModuleTabItem> tabs;
   final int currentIndex;
@@ -30,61 +30,67 @@ class ModuleTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final activeColor = accentColor ?? p.textPrimary;
+    final activeColor = accentColor ?? p.accent;
 
     return Container(
       decoration: BoxDecoration(
         color: p.bg,
         border: Border(
-          bottom: BorderSide(color: p.border, width: 1),
+          top: BorderSide(color: p.border, width: 1),
         ),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: 46,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: tabs.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 24),
-            itemBuilder: (context, index) {
-              final tab = tabs[index];
-              final selected = index == currentIndex;
+      child: SizedBox(
+        height: 44,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: tabs.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 20),
+          itemBuilder: (context, index) {
+            final tab = tabs[index];
+            final selected = index == currentIndex;
 
-              return InkWell(
-                onTap: () => onTabSelected(index),
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
+            return InkWell(
+              onTap: () => onTabSelected(index),
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    height: 2,
+                    width: selected ? 22 : 0,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: activeColor,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        tab.icon,
+                        size: 14,
+                        color: selected ? activeColor : p.textMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
                         tab.label,
                         style: GoogleFonts.inter(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           color: selected ? p.textPrimary : p.textMuted,
                         ),
                       ),
-                    ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      height: 2,
-                      width: selected ? 24 : 0,
-                      decoration: BoxDecoration(
-                        color: activeColor,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

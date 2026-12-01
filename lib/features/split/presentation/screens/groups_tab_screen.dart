@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:unified_app/core/services/app_logger.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
@@ -44,12 +45,15 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
       backgroundColor: p.bg,
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'split_create_group_fab',
-        backgroundColor: p.textPrimary,
-        foregroundColor: p.bg,
+        backgroundColor: p.income,
+        foregroundColor: Colors.white,
         elevation: 2,
         icon: const Icon(Icons.add_rounded, size: 20),
         label: Text('New group', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
-        onPressed: () => showCreateGroupModal(context, ref),
+        onPressed: () {
+          AppLogger.instance.log('SPLIT', 'Opened create group modal');
+          showCreateGroupModal(context, ref);
+        },
       ),
       body: Column(
         children: [
@@ -78,14 +82,23 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
                             ),
                           ),
                         )
-                      : Text(
-                          'Groups',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
-                            letterSpacing: -0.4,
-                          ),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Shared expenses',
+                              style: GoogleFonts.inter(fontSize: 12, color: p.textMuted, fontWeight: FontWeight.w500),
+                            ),
+                            Text(
+                              'Groups',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                          ],
                         ),
                 ),
                 if (!_isSearching) ...[
@@ -93,6 +106,7 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
                     icon: Icon(Icons.login_rounded, color: p.textSecondary, size: 20),
                     tooltip: 'Join with code',
                     onPressed: () {
+                      AppLogger.instance.log('SPLIT', 'Opened join group screen');
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const JoinGroupScreen()),
@@ -115,10 +129,10 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              color: p.accent,
+              color: p.income,
               onRefresh: () async => ref.invalidate(splitGroupsProvider),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
                 children: [
                   groupsAsync.when(
                     data: (groups) {
@@ -130,35 +144,83 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
                       if (filtered.isEmpty) {
                         return Center(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 48),
-                            child: Text(
-                              _searchQuery.isEmpty ? 'No groups yet' : 'No matching groups found',
-                              style: GoogleFonts.inter(color: p.textMuted, fontSize: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 56),
+                            child: Column(
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: p.incomeSoft,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(Icons.group_outlined, color: p.income, size: 26),
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  _searchQuery.isEmpty ? 'No groups yet' : 'No matching groups',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Create a group or join with an invite code.',
+                                  style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
+                                ),
+                              ],
                             ),
                           ),
                         );
                       }
 
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: p.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Column(
-                          children: [
-                            for (int i = 0; i < filtered.length; i++) ...[
-                              _buildGroupRow(p, filtered[i]),
-                              if (i < filtered.length - 1)
-                                Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
-                            ],
-                          ],
-                        ),
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Active groups (${filtered.length})',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  'Tap to open',
+                                  style: GoogleFonts.inter(fontSize: 11, color: p.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < filtered.length; i++) ...[
+                                  _buildGroupRow(p, filtered[i]),
+                                  if (i < filtered.length - 1)
+                                    Divider(height: 1, indent: 68, endIndent: 16, color: p.border),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       );
                     },
                     loading: () => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 48),
-                      child: Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2)),
+                      child: Center(child: CircularProgressIndicator(color: p.income, strokeWidth: 2)),
                     ),
                     error: (err, _) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 48),
@@ -179,24 +241,28 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
   IconData _groupIcon(String type) {
     switch (type) {
       case 'home':
-        return Icons.home_outlined;
+        return Icons.home_rounded;
       case 'trip':
         return Icons.flight_takeoff_rounded;
       case 'couple':
-        return Icons.favorite_outline_rounded;
+        return Icons.favorite_rounded;
       default:
-        return Icons.group_outlined;
+        return Icons.group_rounded;
     }
   }
+
+  Color _groupAccent(AppPalette p, String type) => p.accent;
 
   Widget _buildGroupRow(AppPalette p, SplitGroup group) {
     final typeLabel = group.type.isNotEmpty
         ? group.type[0].toUpperCase() + group.type.substring(1)
         : 'Group';
+    final accent = _groupAccent(p, group.type);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       onTap: () {
+        AppLogger.instance.log('SPLIT', 'Opened group', details: {'id': group.id, 'name': group.name});
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -205,31 +271,56 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
         );
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                color: p.surfaceElevated,
-                shape: BoxShape.circle,
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: accent.withValues(alpha: 0.25)),
               ),
-              child: Icon(_groupIcon(group.type), color: p.textPrimary, size: 18),
+              child: Icon(_groupIcon(group.type), color: accent, size: 20),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     group.name,
-                    style: GoogleFonts.inter(color: p.textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
+                    style: GoogleFonts.plusJakartaSans(
+                      color: p.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$typeLabel · ${group.defaultCurrency}',
-                    style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          typeLabel,
+                          style: GoogleFonts.inter(
+                            color: accent,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '· ${group.defaultCurrency}',
+                        style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                      ),
+                    ],
                   ),
                 ],
               ),

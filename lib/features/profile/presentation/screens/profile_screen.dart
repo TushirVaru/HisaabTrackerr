@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 import 'package:unified_app/core/router/app_router.dart';
+import 'package:unified_app/core/services/app_logger.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/theme/theme_provider.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
@@ -161,46 +163,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 20),
           Text(
-            'Appearance',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: p.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: p.border),
-            ),
-            child: Row(
-              children: [
-                _ThemeModeButton(
-                  label: 'System',
-                  icon: Icons.brightness_auto_outlined,
-                  selected: themeMode == ThemeMode.system,
-                  onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.system),
-                ),
-                _ThemeModeButton(
-                  label: 'Light',
-                  icon: Icons.light_mode_outlined,
-                  selected: themeMode == ThemeMode.light,
-                  onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light),
-                ),
-                _ThemeModeButton(
-                  label: 'Dark',
-                  icon: Icons.dark_mode_outlined,
-                  selected: themeMode == ThemeMode.dark,
-                  onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
             'Preferences',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 14,
@@ -240,10 +202,107 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
                   onTap: () => context.push(Routes.notifications),
                 ),
+                Divider(height: 1, color: p.border),
+                ListTile(
+                  leading: Icon(Icons.description_outlined, color: p.textSecondary),
+                  title: Text(
+                    'Activity & app logs',
+                    style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    'View local audit trail & diagnostics',
+                    style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                  onTap: () => _showLogsSheet(p),
+                ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showLogsSheet(AppPalette p) async {
+    final logs = await AppLogger.instance.readLogs();
+    final path = await AppLogger.instance.getLogFilePath();
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        maxChildSize: 0.92,
+        builder: (_, controller) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Activity & App Logs',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w700, color: p.textPrimary),
+                        ),
+                        Text(
+                          path,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(fontSize: 11, color: p.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.copy_rounded, size: 18, color: p.accent),
+                    tooltip: 'Copy logs',
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: logs));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Logs copied to clipboard')),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.expense),
+                    tooltip: 'Clear logs',
+                    onPressed: () async {
+                      await AppLogger.instance.clearLogs();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: p.bg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: SingleChildScrollView(
+                    controller: controller,
+                    child: SelectableText(
+                      logs,
+                      style: GoogleFonts.jetBrainsMono(fontSize: 11, color: p.textSecondary, height: 1.45),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -271,24 +330,36 @@ class _ThemeModeButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeInOutCubicEmphasized,
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: selected ? p.accentSoft : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? p.accent.withValues(alpha: 0.35) : Colors.transparent,
+              width: 1,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: selected ? p.accent : p.textSecondary),
+              AnimatedScale(
+                scale: selected ? 1.12 : 0.96,
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                child: Icon(icon, size: 16, color: selected ? p.accent : p.textSecondary),
+              ),
               const SizedBox(width: 6),
-              Text(
-                label,
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: selected ? p.accent : p.textSecondary,
                 ),
+                child: Text(label),
               ),
             ],
           ),

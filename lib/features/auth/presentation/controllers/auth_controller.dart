@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../../../core/supabase/supabase_client.dart';
 
 /// Auth status enum
@@ -161,6 +162,7 @@ class AuthController extends Notifier<AuthState> {
           email: user.email,
           profile: UserProfile(id: user.id, email: user.email),
         );
+        AppLogger.instance.log('AUTH', 'User signed in', details: {'email': user.email});
         // Hydrate full profile in background so login returns immediately
         Future.microtask(() => refreshProfile());
         return true;

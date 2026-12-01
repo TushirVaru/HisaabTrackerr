@@ -20,6 +20,7 @@ import '../../features/notifications/presentation/screens/notifications_screen.d
 import '../../features/profile/presentation/screens/hisaab_settings_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../services/app_logger.dart';
 import '../theme/app_colors.dart';
 
 class Routes {
@@ -78,12 +79,30 @@ CustomTransitionPage<void> _buildNeonTransition({
   );
 }
 
+class _LoggingNavigatorObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    AppLogger.instance.logNavigation('push', route.settings.name ?? route.settings.toString());
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    AppLogger.instance.logNavigation('pop', previousRoute?.settings.name ?? 'back');
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    AppLogger.instance.logNavigation('replace', newRoute?.settings.name ?? newRoute.toString());
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.read(routerNotifierProvider);
 
   return GoRouter(
     initialLocation: Routes.hisaab,
     debugLogDiagnostics: false,
+    observers: [_LoggingNavigatorObserver()],
     refreshListenable: notifier,
     redirect: (context, state) {
       final authState = notifier.authState;

@@ -132,28 +132,34 @@ class HisaabHomeScreen extends ConsumerWidget {
       backgroundColor: p.bg,
       body: Column(
         children: [
+          Expanded(
+            child: SafeArea(
+              bottom: false,
+              child: IndexedStack(
+                index: localIndex,
+                children: _screens,
+              ),
+            ),
+          ),
           ModuleTabBar(
             tabs: _tabs,
             currentIndex: localIndex,
             onTabSelected: (index) => ref.read(moduleNavProvider.notifier).setHisaabIndex(index),
             accentColor: p.accent,
           ),
-          Expanded(
-            child: IndexedStack(
-              index: localIndex,
-              children: _screens,
-            ),
-          ),
         ],
       ),
       floatingActionButton: localIndex == 0
-          ? FloatingActionButton(
-              heroTag: 'hisaab_add_fab',
-              backgroundColor: p.accent,
-              foregroundColor: Colors.white,
-              elevation: 2,
-              onPressed: () => _showQuickActionsSheet(context, ref),
-              child: const Icon(Icons.add_rounded, size: 26),
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 48),
+              child: FloatingActionButton(
+                heroTag: 'hisaab_add_fab',
+                backgroundColor: p.accent,
+                foregroundColor: Colors.white,
+                elevation: 2,
+                onPressed: () => _showQuickActionsSheet(context, ref),
+                child: const Icon(Icons.add_rounded, size: 26),
+              ),
             )
           : null,
     );

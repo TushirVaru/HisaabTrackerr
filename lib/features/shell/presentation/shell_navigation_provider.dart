@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/app_logger.dart';
 
 class ModuleNavState {
   final int hisaabLocalIndex;
@@ -28,14 +29,17 @@ class ModuleNavNotifier extends StateNotifier<ModuleNavState> {
   ModuleNavNotifier() : super(const ModuleNavState());
 
   void setHisaabIndex(int index) {
+    AppLogger.instance.log('TAB', 'Hisaab tab switched', details: {'index': index});
     state = state.copyWith(hisaabLocalIndex: index);
   }
 
   void setSplitIndex(int index) {
+    AppLogger.instance.log('TAB', 'Split tab switched', details: {'index': index});
     state = state.copyWith(splitLocalIndex: index);
   }
 
   void setPartyIndex(int index) {
+    AppLogger.instance.log('TAB', 'Party tab switched', details: {'index': index});
     state = state.copyWith(partyLocalIndex: index);
   }
 }

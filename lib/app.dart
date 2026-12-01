@@ -24,9 +24,25 @@ class UnifiedApp extends ConsumerStatefulWidget {
   ConsumerState<UnifiedApp> createState() => _UnifiedAppState();
 }
 
-class _UnifiedAppState extends ConsumerState<UnifiedApp> {
+class _UnifiedAppState extends ConsumerState<UnifiedApp> with SingleTickerProviderStateMixin {
   bool _splashVisible = true;
   BuildContext? _overlayHostContext;
+  late final AnimationController _themeTransitionController;
+
+  @override
+  void initState() {
+    super.initState();
+    _themeTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 480),
+    );
+  }
+
+  @override
+  void dispose() {
+    _themeTransitionController.dispose();
+    super.dispose();
+  }
 
   void _showAckBanner({
     required String title,
@@ -50,6 +66,12 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> {
     final showSplash = ref.watch(showSplashProvider);
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+
+    ref.listen<ThemeMode>(themeModeProvider, (prev, next) {
+      if (prev != null && prev != next) {
+        _themeTransitionController.forward(from: 0.0);
+      }
+    });
 
     final isSyncing = ref.watch(authControllerProvider.select((s) => s.status == AuthStatus.loading)) ||
         ref.watch(splitControllerProvider.select((s) => s.isLoading)) ||
@@ -117,9 +139,11 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> {
     return MaterialApp.router(
       title: 'HisaabTrackerr',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.darkTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
+      themeMode: ThemeMode.dark,
+      themeAnimationDuration: const Duration(milliseconds: 520),
+      themeAnimationCurve: Curves.easeInOutCubicEmphasized,
       routerConfig: router,
       builder: (context, child) {
         _overlayHostContext = context;
@@ -128,6 +152,20 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> {
         return Stack(
           children: [
             if (child != null) child,
+            IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _themeTransitionController,
+                builder: (context, _) {
+                  final v = _themeTransitionController.value;
+                  if (v == 0.0 || v == 1.0) return const SizedBox.shrink();
+                  // Smooth bell-curve veil that peaks mid-morph and fades out cleanly
+                  final opacity = (v < 0.5 ? v * 2 : (1.0 - v) * 2) * 0.14;
+                  return Container(
+                    color: p.accent.withValues(alpha: opacity),
+                  );
+                },
+              ),
+            ),
             if (isSyncing)
               Positioned(
                 top: MediaQuery.of(context).padding.top,

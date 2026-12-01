@@ -29,7 +29,7 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
   }
 
   void _refresh() {
-    ref.read(recordsControllerProvider.notifier).loadRecords();
+    ref.invalidate(allRecordsProvider);
     ref.read(categoriesControllerProvider.notifier).loadCategories();
   }
 
@@ -42,22 +42,23 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final recordsState = ref.watch(recordsControllerProvider);
+    final allRecords = ref.watch(allRecordsProvider).valueOrNull ?? [];
     final categoriesState = ref.watch(categoriesControllerProvider);
 
-    final monthRecords = recordsState.records.where((r) {
+    final monthRecords = allRecords.where((r) {
       final matchesMonth = r.date.year == _selectedMonth.year && r.date.month == _selectedMonth.month;
       final matchesType = _viewMode == 'expense' ? r.isDebit : r.isCredit;
       return matchesMonth && matchesType;
     }).toList();
 
-    final categoryTotals = <int?, double>{};
-    double totalAmount = 0;
+    final categoryTotalsPaise = <int?, int>{};
+    int totalPaise = 0;
     for (final r in monthRecords) {
-      final amt = r.amountInRupees;
-      totalAmount += amt;
-      categoryTotals[r.categoryId] = (categoryTotals[r.categoryId] ?? 0) + amt;
+      totalPaise += r.amount;
+      categoryTotalsPaise[r.categoryId] = (categoryTotalsPaise[r.categoryId] ?? 0) + r.amount;
     }
+    final totalAmount = totalPaise / 100.0;
+    final categoryTotals = categoryTotalsPaise.map((k, v) => MapEntry(k, v / 100.0));
 
     final sortedCatIds = categoryTotals.keys.toList()
       ..sort((a, b) => (categoryTotals[b] ?? 0).compareTo(categoryTotals[a] ?? 0));

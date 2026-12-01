@@ -41,11 +41,19 @@ class SqliteAccountRepository implements AccountRepository {
   @override
   Future<void> deleteAccount(int accountId) async {
     final db = await database;
-    await db.delete(
-      DbConstants.tableAccounts,
-      where: '${DbConstants.colAccountId} = ?',
-      whereArgs: [accountId],
-    );
+    await db.transaction((txn) async {
+      await txn.update(
+        DbConstants.tableRecords,
+        {DbConstants.colRecordAccountId: null},
+        where: '${DbConstants.colRecordAccountId} = ?',
+        whereArgs: [accountId],
+      );
+      await txn.delete(
+        DbConstants.tableAccounts,
+        where: '${DbConstants.colAccountId} = ?',
+        whereArgs: [accountId],
+      );
+    });
   }
 
   @override

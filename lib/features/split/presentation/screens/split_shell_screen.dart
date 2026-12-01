@@ -45,17 +45,20 @@ class SplitShellScreen extends ConsumerWidget {
     final localIndex = ref.watch(moduleNavProvider).splitLocalIndex.clamp(0, _tabs.length - 1);
     return Column(
       children: [
+        Expanded(
+          child: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: localIndex,
+              children: _tabs,
+            ),
+          ),
+        ),
         ModuleTabBar(
           tabs: _tabItems,
           currentIndex: localIndex,
           onTabSelected: (index) => ref.read(moduleNavProvider.notifier).setSplitIndex(index),
-          accentColor: p.income,
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: localIndex,
-            children: _tabs,
-          ),
+          accentColor: p.accent,
         ),
       ],
     );

@@ -48,17 +48,20 @@ class PartyShellScreen extends ConsumerWidget {
     final localIndex = ref.watch(moduleNavProvider).partyLocalIndex.clamp(0, _tabs.length - 1);
     return Column(
       children: [
+        Expanded(
+          child: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: localIndex,
+              children: _tabs,
+            ),
+          ),
+        ),
         ModuleTabBar(
           tabs: _tabItems,
           currentIndex: localIndex,
           onTabSelected: (index) => ref.read(moduleNavProvider.notifier).setPartyIndex(index),
-          accentColor: p.partyBirthday,
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: localIndex,
-            children: _tabs,
-          ),
+          accentColor: p.accent,
         ),
       ],
     );

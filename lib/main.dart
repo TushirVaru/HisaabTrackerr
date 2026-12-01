@@ -4,14 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/config/env.dart';
+import 'core/services/app_logger.dart';
 import 'core/supabase/supabase_client.dart';
 
 void main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    AppLogger.instance.log('APP', 'Application started');
 
     FlutterError.onError = (FlutterErrorDetails details) {
       FlutterError.presentError(details);
+      AppLogger.instance.logError('FlutterError', details.exception, details.stack);
       debugPrint('Caught Flutter Error: ${details.exceptionAsString()}');
     };
 
@@ -37,6 +40,7 @@ void main() async {
       ),
     );
   }, (error, stackTrace) {
+    AppLogger.instance.logError('UncaughtZoneError', error, stackTrace);
     debugPrint('Uncaught Zone Error: $error\n$stackTrace');
   });
 }

@@ -59,9 +59,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     expenseSoft: Color(0x1AFB7185),
     warning: Color(0xFFFBBF24),
     warningSoft: Color(0x1AFBBF24),
-    partyBirthday: Color(0xFFF472B6),
-    partyIpo: Color(0xFF60A5FA),
-    partySpecial: Color(0xFFFBBF24),
+    partyBirthday: Color(0xFF34D399),
+    partyIpo: Color(0xFF34D399),
+    partySpecial: Color(0xFF34D399),
   );
 
   static const AppPalette light = AppPalette(

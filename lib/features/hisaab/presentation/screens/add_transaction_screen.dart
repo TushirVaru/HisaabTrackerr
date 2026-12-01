@@ -8,6 +8,7 @@ import '../../domain/entities/record.dart';
 import '../controllers/records_controller.dart';
 import '../controllers/categories_controller.dart';
 import '../controllers/accounts_controller.dart';
+import '../widgets/hisaab_icon_helper.dart';
 
 /// Swiss-Editorial Add Transaction Screen (Expense / Income / Transfer).
 class AddTransactionScreen extends ConsumerStatefulWidget {
@@ -536,7 +537,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
             const SizedBox(height: 10),
             for (final acc in accounts)
               ListTile(
-                title: Text(acc.name, style: GoogleFonts.inter(color: p.textPrimary)),
+                leading: BankAccountAvatar(
+                  accountName: acc.name,
+                  iconType: acc.icon,
+                  size: 36,
+                ),
+                title: Text(acc.name, style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500)),
+                subtitle: Text(
+                  HisaabIconHelper.accountTypeLabel(acc.icon),
+                  style: GoogleFonts.inter(color: p.textMuted, fontSize: 11),
+                ),
                 trailing: (isDestination ? _transferToAccountId : _selectedAccountId) == acc.id
                     ? Icon(Icons.check_rounded, color: p.accent)
                     : null,
@@ -574,14 +584,30 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen>
             ),
             const SizedBox(height: 10),
             for (final cat in categories)
-              ListTile(
-                title: Text(cat.name, style: GoogleFonts.inter(color: p.textPrimary)),
-                trailing: _selectedCategoryId == cat.id ? Icon(Icons.check_rounded, color: p.accent) : null,
-                onTap: () {
-                  setState(() => _selectedCategoryId = cat.id);
-                  Navigator.pop(ctx);
-                },
-              ),
+              Builder(builder: (context) {
+                final catColor = HisaabIconHelper.parseColor(cat.color, p.accent);
+                return ListTile(
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: catColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      HisaabIconHelper.categoryIcon(cat.icon, fallbackName: cat.name),
+                      size: 18,
+                      color: catColor,
+                    ),
+                  ),
+                  title: Text(cat.name, style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500)),
+                  trailing: _selectedCategoryId == cat.id ? Icon(Icons.check_rounded, color: p.accent) : null,
+                  onTap: () {
+                    setState(() => _selectedCategoryId = cat.id);
+                    Navigator.pop(ctx);
+                  },
+                );
+              }),
           ],
         ),
       ),

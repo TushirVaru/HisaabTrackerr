@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/services/app_logger.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/entities/account.dart';
 import '../controllers/accounts_controller.dart';
+import '../widgets/hisaab_icon_helper.dart';
 
 void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existingAccount]) {
   final p = context.palette;
@@ -15,7 +17,11 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
     text: existingAccount != null ? existingAccount.openingBalanceInRupees.toStringAsFixed(0) : '0',
   );
   final sendersController = TextEditingController(text: existingAccount?.senderIds ?? '');
-  String selectedType = existingAccount?.icon ?? 'bank';
+
+  const validTypes = ['bank', 'credit_card', 'debit_card', 'wallet', 'cash'];
+  String selectedType = validTypes.contains(existingAccount?.icon)
+      ? existingAccount!.icon!
+      : 'bank';
 
   showDialog(
     context: context,
@@ -27,7 +33,7 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
           side: BorderSide(color: p.border),
         ),
         title: Text(
-          existingAccount == null ? 'Add account' : 'Edit account',
+          existingAccount == null ? 'Add bank or card' : 'Edit account',
           style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w700, color: p.textPrimary),
         ),
         content: SingleChildScrollView(
@@ -37,8 +43,8 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
             children: [
               AppTextField(
                 controller: nameController,
-                label: 'Account name',
-                hint: 'e.g. HDFC Salary, Cash, Paytm',
+                label: 'Bank / Card name',
+                hint: 'e.g. HDFC Bank, SBI Credit Card, Cash',
                 prefixIcon: Icons.account_balance_outlined,
               ),
               const SizedBox(height: 12),
@@ -46,25 +52,34 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
                 controller: balanceController,
                 label: 'Opening balance (₹)',
                 hint: '0',
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
                 prefixIcon: Icons.currency_rupee_rounded,
               ),
               const SizedBox(height: 12),
               AppTextField(
                 controller: sendersController,
                 label: 'SMS senders / keywords',
-                hint: 'e.g. HDFCBK, Paytm, SBIINB',
+                hint: 'e.g. HDFCBK, SBIINB, CANBNK',
                 prefixIcon: Icons.sms_outlined,
               ),
               const SizedBox(height: 14),
-              Text('Account type', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
+              Text(
+                'Account type',
+                style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
-                  for (final t in ['bank', 'wallet', 'cash', 'card'])
+                  for (final t in validTypes)
                     ChoiceChip(
-                      label: Text(t[0].toUpperCase() + t.substring(1)),
+                      avatar: Icon(
+                        HisaabIconHelper.accountIcon(t),
+                        size: 15,
+                        color: selectedType == t ? p.accent : p.textSecondary,
+                      ),
+                      label: Text(HisaabIconHelper.accountTypeLabel(t)),
                       selected: selectedType == t,
                       selectedColor: p.accentSoft,
                       side: BorderSide(color: selectedType == t ? p.accent : p.border),
@@ -90,10 +105,11 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
               final name = nameController.text.trim();
               if (name.isEmpty) return;
               final balDouble = double.tryParse(balanceController.text.trim()) ?? 0;
-              final balPaise = (balDouble * 100).toInt();
+              final balPaise = (balDouble * 100).round();
               final senders = sendersController.text.trim();
 
               if (existingAccount == null) {
+                AppLogger.instance.log('ACCOUNT', 'Added account', details: {'name': name, 'type': selectedType});
                 ref.read(accountsControllerProvider.notifier).createAccount(
                       name: name,
                       icon: selectedType,
@@ -101,6 +117,7 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
                       senderIds: senders.isEmpty ? null : senders,
                     );
               } else {
+                AppLogger.instance.log('ACCOUNT', 'Updated account', details: {'id': existingAccount.id, 'name': name, 'type': selectedType});
                 ref.read(accountsControllerProvider.notifier).updateAccount(
                       existingAccount.copyWith(
                         name: name,
@@ -120,7 +137,7 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
   );
 }
 
-/// Swiss-Editorial Accounts Screen: open-canvas net balance + horizontal wallet cards + grouped details.
+/// Swiss-Editorial Accounts Screen with respected bank/card icons and add/remove support.
 class AccountsScreen extends ConsumerStatefulWidget {
   const AccountsScreen({super.key});
 
@@ -142,11 +159,12 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final p = context.palette;
     final accountsState = ref.watch(accountsControllerProvider);
 
-    double totalBalance = 0;
+    int totalPaise = 0;
     for (final account in accountsState.accounts) {
       final balance = accountsState.balances[account.id] ?? 0;
-      totalBalance += (balance / 100.0) + account.openingBalanceInRupees;
+      totalPaise += balance + account.openingBalance;
     }
+    final totalBalance = totalPaise / 100.0;
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -174,12 +192,11 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                           TextButton.icon(
                             onPressed: () => showAddAccountDialog(context, ref),
                             icon: Icon(Icons.add_rounded, size: 17, color: p.accent),
-                            label: Text('Add', style: GoogleFonts.inter(fontWeight: FontWeight.w600, color: p.accent)),
+                            label: Text('Add bank', style: GoogleFonts.inter(fontWeight: FontWeight.w600, color: p.accent)),
                           ),
                         ],
                       ),
                     ),
-                    // Open-canvas Net Worth
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
                       child: Column(
@@ -191,11 +208,11 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${totalBalance >= 0 ? '' : '-'}₹${NumberFormat('#,##0.00', 'en_IN').format(totalBalance.abs())}',
+                            '${totalPaise >= 0 ? '' : '-'}₹${NumberFormat('#,##0.00', 'en_IN').format(totalBalance.abs())}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 34,
                               fontWeight: FontWeight.w700,
-                              color: totalBalance >= 0 ? p.textPrimary : p.expense,
+                              color: totalPaise >= 0 ? p.textPrimary : p.expense,
                               letterSpacing: -1.0,
                               fontFeatures: const [FontFeature.tabularFigures()],
                             ),
@@ -206,18 +223,20 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     if (accountsState.accounts.isEmpty)
                       _buildEmptyState(p)
                     else ...[
-                      // Horizontal Wallet Cards
                       SizedBox(
-                        height: 146,
+                        height: 152,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 20),
-                          itemCount: accountsState.accounts.length,
+                          itemCount: accountsState.accounts.length + 1,
                           separatorBuilder: (_, __) => const SizedBox(width: 12),
                           itemBuilder: (context, index) {
+                            if (index == accountsState.accounts.length) {
+                              return _buildAddBankCard(p);
+                            }
                             final account = accountsState.accounts[index];
                             final balancePaise = accountsState.balances[account.id] ?? 0;
-                            final currentBalance = (balancePaise / 100.0) + account.openingBalanceInRupees;
+                            final currentBalance = (balancePaise + account.openingBalance) / 100.0;
                             return _buildWalletCard(p, account, currentBalance, index);
                           },
                         ),
@@ -225,9 +244,18 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                       const SizedBox(height: 28),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                        child: Text(
-                          'Account details & SMS mapping',
-                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: p.textSecondary),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Banks, cards & SMS mapping',
+                              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: p.textSecondary),
+                            ),
+                            Text(
+                              '${accountsState.accounts.length} linked',
+                              style: GoogleFonts.inter(fontSize: 12, color: p.textMuted),
+                            ),
+                          ],
                         ),
                       ),
                       Container(
@@ -242,7 +270,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                             for (int i = 0; i < accountsState.accounts.length; i++) ...[
                               _buildAccountDetailRow(p, accountsState.accounts[i]),
                               if (i < accountsState.accounts.length - 1)
-                                Divider(height: 1, indent: 16, endIndent: 16, color: p.border),
+                                Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
                             ],
                           ],
                         ),
@@ -255,6 +283,46 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     );
   }
 
+  Widget _buildAddBankCard(AppPalette p) {
+    return InkWell(
+      onTap: () => showAddAccountDialog(context, ref),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        width: 148,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: p.border, width: 1),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: p.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.add_rounded, color: p.accent, size: 22),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Add bank\nor card',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildWalletCard(AppPalette p, Account account, double balance, int index) {
     final isPrimary = index == 0;
     final bg = isPrimary ? p.textPrimary : p.surface;
@@ -263,9 +331,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
 
     return InkWell(
       onTap: () => showAddAccountDialog(context, ref, account),
+      onLongPress: () => _confirmDeleteAccount(p, account),
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        width: 210,
+        width: 214,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: bg,
@@ -279,10 +348,19 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(_getAccountIcon(account.icon), color: fg, size: 20),
+                BankAccountAvatar(
+                  accountName: account.name,
+                  iconType: account.icon,
+                  size: 32,
+                ),
                 Text(
-                  (account.icon ?? 'bank').toUpperCase(),
-                  style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w600, color: muted, letterSpacing: 0.6),
+                  HisaabIconHelper.accountTypeLabel(account.icon).toUpperCase(),
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                    letterSpacing: 0.6,
+                  ),
                 ),
               ],
             ),
@@ -315,9 +393,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
 
   Widget _buildAccountDetailRow(AppPalette p, Account account) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
+          BankAccountAvatar(
+            accountName: account.name,
+            iconType: account.icon,
+            size: 38,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -328,7 +412,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Opening ₹${account.openingBalanceInRupees.toStringAsFixed(0)} · SMS: ${account.senderIds?.isNotEmpty == true ? account.senderIds : 'None'}',
+                  '${HisaabIconHelper.accountTypeLabel(account.icon)} · Opening ₹${account.openingBalanceInRupees.toStringAsFixed(0)} · SMS: ${account.senderIds?.isNotEmpty == true ? account.senderIds : 'None'}',
                   style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -338,10 +422,12 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           ),
           IconButton(
             icon: Icon(Icons.edit_outlined, size: 18, color: p.textSecondary),
+            tooltip: 'Edit',
             onPressed: () => showAddAccountDialog(context, ref, account),
           ),
           IconButton(
             icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.expense),
+            tooltip: 'Remove',
             onPressed: () => _confirmDeleteAccount(p, account),
           ),
         ],
@@ -354,35 +440,25 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: p.surface,
-        title: Text('Delete account', style: GoogleFonts.plusJakartaSans(color: p.textPrimary)),
-        content: Text('Are you sure you want to delete ${account.name}?', style: GoogleFonts.inter(color: p.textSecondary)),
+        title: Text('Remove ${account.name}?', style: GoogleFonts.plusJakartaSans(color: p.textPrimary, fontWeight: FontWeight.w700)),
+        content: Text(
+          'This removes the account from your list. Existing transactions will be kept.',
+          style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: p.expense),
+            style: ElevatedButton.styleFrom(backgroundColor: p.expense, foregroundColor: Colors.white),
             onPressed: () {
               Navigator.pop(ctx);
+              AppLogger.instance.log('ACCOUNT', 'Removed account', details: {'id': account.id, 'name': account.name});
               ref.read(accountsControllerProvider.notifier).deleteAccount(account.id!);
             },
-            child: const Text('Delete'),
+            child: const Text('Remove'),
           ),
         ],
       ),
     );
-  }
-
-  IconData _getAccountIcon(String? iconType) {
-    switch (iconType) {
-      case 'wallet':
-        return Icons.account_balance_wallet_outlined;
-      case 'cash':
-        return Icons.payments_outlined;
-      case 'card':
-        return Icons.credit_card_outlined;
-      case 'bank':
-      default:
-        return Icons.account_balance_outlined;
-    }
   }
 
   Widget _buildEmptyState(AppPalette p) {
@@ -396,7 +472,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             Text('No accounts yet', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w600, color: p.textPrimary)),
             const SizedBox(height: 4),
             Text(
-              'Add your bank accounts, wallets, or cash.',
+              'Tap "Add bank" to add your banks, credit cards, debit cards, or wallets.',
               style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
               textAlign: TextAlign.center,
             ),
