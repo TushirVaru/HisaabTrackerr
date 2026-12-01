@@ -47,6 +47,13 @@ class FakeRecordRepository implements RecordRepository {
   }
 
   @override
+  Future<int> deleteAllRecords() async {
+    final count = _records.length;
+    _records.clear();
+    return count;
+  }
+
+  @override
   Future<void> finalizeRecord({
     required int recordId,
     required int categoryId,

@@ -9,12 +9,13 @@ import '../../platform/hisaab_native_bridge.dart';
 import '../controllers/records_controller.dart';
 
 void showHisaabExportOrBackupModal(BuildContext context, WidgetRef ref) {
+  final p = context.palette;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: p.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.dialog)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) => const HisaabExportModal(),
   );
@@ -42,12 +43,11 @@ class HisaabExportModal extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Data & Backup Options',
-                style: GoogleFonts.orbitron(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text,
-                  letterSpacing: 0.5,
+                'Data & Backup',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: context.palette.textPrimary,
                 ),
               ),
               IconButton(
@@ -170,13 +170,14 @@ class HisaabExportModal extends ConsumerWidget {
   }
 
   static void _showPdfOptionsDialog(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: p.surface,
         title: Text(
           'Export PDF Statement',
-          style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+          style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w700, color: p.textPrimary),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,

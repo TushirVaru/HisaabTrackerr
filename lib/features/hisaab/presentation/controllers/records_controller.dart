@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/record.dart';
 import '../../data/repositories/record_repository.dart';
 import '../../data/repositories/sqlite_record_repository.dart';
+import '../../../notifications/presentation/controllers/transaction_alert_provider.dart';
 
 /// Provider for RecordRepository
 final recordRepositoryProvider = Provider<RecordRepository>((ref) {
@@ -60,6 +61,20 @@ class RecordsController extends Notifier<RecordsState> {
       final repo = ref.read(recordRepositoryProvider);
       await repo.createRecord(record);
       await loadRecords(filter: state.filter);
+
+      // Emit auto-popup & notification feed event for debit/credit operations
+      final alert = TransactionAlertEvent(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        type: record.type,
+        amountPaise: record.amount,
+        title: record.isCredit ? 'Money received' : 'Money spent',
+        subtitle: record.merchant ?? record.note ?? (record.isCredit ? 'Credit recorded' : 'Debit recorded'),
+        timestamp: record.date,
+      );
+      ref.read(localTransactionAlertsProvider.notifier).addAlert(alert);
+      if (ref.read(autoPopupEnabledProvider)) {
+        ref.read(latestTransactionAlertProvider.notifier).state = alert;
+      }
     } catch (e) {
       state = state.copyWith(error: e.toString());
     }
@@ -82,6 +97,18 @@ class RecordsController extends Notifier<RecordsState> {
       await loadRecords(filter: state.filter);
     } catch (e) {
       state = state.copyWith(error: e.toString());
+    }
+  }
+
+  Future<int> clearAllRecords() async {
+    try {
+      final repo = ref.read(recordRepositoryProvider);
+      final deleted = await repo.deleteAllRecords();
+      await loadRecords(filter: state.filter);
+      return deleted;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return 0;
     }
   }
 

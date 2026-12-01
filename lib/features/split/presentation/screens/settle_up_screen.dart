@@ -91,12 +91,14 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final membersAsync = ref.watch(splitGroupMembersProvider(widget.groupId));
     final actionState = ref.watch(splitControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: p.bg,
       appBar: AppBar(
+        backgroundColor: p.bg,
         title: const Text('Record a Payment'),
       ),
       body: membersAsync.when(
@@ -117,15 +119,15 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(AppRadii.input),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: p.border),
                 ),
                 child: DropdownButton<String>(
                   value: _fromMemberId,
                   isExpanded: true,
                   underline: const SizedBox(),
-                  dropdownColor: AppColors.surface,
+                  dropdownColor: p.surface,
                   items: members.map<DropdownMenuItem<String>>((m) => DropdownMenuItem<String>(value: m.id, child: Text(m.name))).toList(),
                   onChanged: (val) => setState(() => _fromMemberId = val),
                 ),
@@ -138,15 +140,15 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(AppRadii.input),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: p.border),
                 ),
                 child: DropdownButton<String>(
                   value: _toMemberId,
                   isExpanded: true,
                   underline: const SizedBox(),
-                  dropdownColor: AppColors.surface,
+                  dropdownColor: p.surface,
                   items: members.map<DropdownMenuItem<String>>((m) => DropdownMenuItem<String>(value: m.id, child: Text(m.name))).toList(),
                   onChanged: (val) => setState(() => _toMemberId = val),
                 ),

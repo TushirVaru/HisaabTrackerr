@@ -38,9 +38,10 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
   }
 
   void _onSelectPdfPressed() {
+    final p = context.palette;
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -52,45 +53,45 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
           children: [
             Text(
               'Select Bank Statement Source',
-              style: GoogleFonts.orbitron(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 16),
             ListTile(
-              leading: const Icon(Icons.folder_open_rounded, color: AppColors.accent),
-              title: const Text('Pick PDF from Device Storage', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-              subtitle: const Text('Extracts text 100% on-device', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              leading: Icon(Icons.folder_open_rounded, color: p.accent),
+              title: Text('Pick PDF from Device Storage', style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600)),
+              subtitle: Text('Extracts text 100% on-device', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12)),
               onTap: () {
                 Navigator.pop(ctx);
                 _pickFromDevice();
               },
             ),
-            const Divider(color: AppColors.border),
+            Divider(color: p.border),
             ListTile(
-              leading: const Icon(Icons.account_balance, color: AppColors.income),
-              title: const Text('Load HDFC Bank Sample Statement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-              subtitle: const Text('Sample e-statement with UPI, POS & salary credits', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              leading: Icon(Icons.account_balance_outlined, color: p.income),
+              title: Text('Load HDFC Bank Sample Statement', style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600)),
+              subtitle: Text('Sample e-statement with UPI, POS & salary credits', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12)),
               onTap: () {
                 Navigator.pop(ctx);
                 _loadSampleStatement('HDFC');
               },
             ),
             ListTile(
-              leading: const Icon(Icons.account_balance, color: AppColors.accent),
-              title: const Text('Load State Bank of India (SBI) Sample', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-              subtitle: const Text('Sample SBI savings account statement with 8 entries', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              leading: Icon(Icons.account_balance_outlined, color: p.accent),
+              title: Text('Load State Bank of India (SBI) Sample', style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600)),
+              subtitle: Text('Sample SBI savings account statement with 8 entries', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12)),
               onTap: () {
                 Navigator.pop(ctx);
                 _loadSampleStatement('SBI');
               },
             ),
             ListTile(
-              leading: const Icon(Icons.account_balance, color: AppColors.warning),
-              title: const Text('Load ICICI Bank Sample Statement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-              subtitle: const Text('Sample ICICI debit/credit transactions', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              leading: Icon(Icons.account_balance_outlined, color: p.warning),
+              title: Text('Load ICICI Bank Sample Statement', style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600)),
+              subtitle: Text('Sample ICICI debit/credit transactions', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12)),
               onTap: () {
                 Navigator.pop(ctx);
                 _loadSampleStatement('ICICI');
@@ -296,11 +297,10 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
 
             Text(
               'Upload Bank Statement (PDF)',
-              style: GoogleFonts.orbitron(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-                letterSpacing: 0.5,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                color: context.palette.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -423,13 +423,14 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
       }
     }
 
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
-        backgroundColor: AppColors.bar,
+        backgroundColor: p.bg,
         title: Text(
           'Review Statement (${res.bankName})',
-          style: GoogleFonts.orbitron(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.text),
+          style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w700, color: p.textPrimary),
         ),
         actions: [
           TextButton(
@@ -481,7 +482,7 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
                               for (final acc in accountsState.accounts)
                                 DropdownMenuItem<int?>(
                                   value: acc.id,
-                                  child: Text(acc.name, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                  child: Text(acc.name, style: GoogleFonts.inter(color: p.textPrimary, fontSize: 13)),
                                 ),
                             ],
                             onChanged: (val) => setState(() => _targetAccountId = val),
@@ -546,7 +547,7 @@ class _ImportBankStatementScreenState extends ConsumerState<ImportBankStatementS
                     },
                     title: Text(
                       t.merchant ?? t.description,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+                      style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

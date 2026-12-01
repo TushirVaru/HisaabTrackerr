@@ -98,7 +98,7 @@ class _SecureAccountScreenState extends ConsumerState<SecureAccountScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Secure Account'),
         automaticallyImplyLeading: false,

@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
-/// Master reusable input field with cyberpunk glow on focus (Part 2A.6)
+/// Clean adaptive input field.
 class AppTextField extends StatefulWidget {
   final String? label;
   final String? hint;
@@ -38,7 +38,7 @@ class AppTextField extends StatefulWidget {
     this.inputFormatters,
   })  : obscureText = isPassword ?? obscureText,
         prefixIcon = prefixIcon is IconData
-            ? Icon(prefixIcon, color: AppColors.accent, size: 20)
+            ? Icon(prefixIcon, size: 18)
             : prefixIcon as Widget?;
 
   @override
@@ -46,25 +46,10 @@ class AppTextField extends StatefulWidget {
 }
 
 class _AppTextFieldState extends State<AppTextField> {
-  final FocusNode _focusNode = FocusNode();
-  bool _isFocused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(() {
-      setState(() => _isFocused = _focusNode.hasFocus);
-    });
-  }
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -72,44 +57,35 @@ class _AppTextFieldState extends State<AppTextField> {
         if (widget.label != null) ...[
           Text(
             widget.label!,
-            style: GoogleFonts.rajdhani(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-              letterSpacing: 0.5,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: p.textSecondary,
             ),
           ),
           const SizedBox(height: 6),
         ],
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppColors.radiusInput),
-            boxShadow: _isFocused
-                ? AppColors.neonGlow(color: AppColors.accent, blur: 12, alpha: 0.25)
-                : null,
+        TextFormField(
+          controller: widget.controller,
+          validator: widget.validator,
+          keyboardType: widget.keyboardType,
+          obscureText: widget.obscureText,
+          maxLines: widget.maxLines,
+          enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          onChanged: widget.onChanged,
+          inputFormatters: widget.inputFormatters,
+          style: GoogleFonts.inter(
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+            color: p.textPrimary,
           ),
-          child: TextFormField(
-            controller: widget.controller,
-            focusNode: _focusNode,
-            validator: widget.validator,
-            keyboardType: widget.keyboardType,
-            obscureText: widget.obscureText,
-            maxLines: widget.maxLines,
-            enabled: widget.enabled,
-            readOnly: widget.readOnly,
-            onChanged: widget.onChanged,
-            inputFormatters: widget.inputFormatters,
-            style: GoogleFonts.rajdhani(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: widget.hint,
-              prefixIcon: widget.prefixIcon,
-              suffixIcon: widget.suffixIcon,
-            ),
+          cursorColor: p.accent,
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            prefixIcon: widget.prefixIcon,
+            prefixIconColor: p.textSecondary,
+            suffixIcon: widget.suffixIcon,
           ),
         ),
       ],

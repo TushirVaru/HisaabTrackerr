@@ -16,7 +16,7 @@ class PartyRulesScreen extends ConsumerWidget {
     final rulesAsync = ref.watch(partyRulesProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: rulesAsync.when(
         data: (rules) => _buildRulesContent(context, rules),
         loading: () => const LoadingView(message: 'Loading agreement rules...'),

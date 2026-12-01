@@ -139,7 +139,7 @@ class _PartyBirthdaysScreenState extends ConsumerState<PartyBirthdaysScreen> {
     final personsAsync = ref.watch(partyPersonsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           // Filter Chips & Add Birthday Button (Screenshot 3)

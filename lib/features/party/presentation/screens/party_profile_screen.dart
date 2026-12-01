@@ -32,7 +32,7 @@ class _PartyProfileScreenState extends ConsumerState<PartyProfileScreen> {
     final slot = authState.partySlot ?? 1;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [

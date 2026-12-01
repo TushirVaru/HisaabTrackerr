@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
+/// Minimalist top-down toast / banner notification.
 class AppNotificationBanner {
   static void show(
     BuildContext context, {
     required String title,
     required String message,
-    IconData icon = Icons.notifications_active_outlined,
+    IconData icon = Icons.notifications_outlined,
     Color accentColor = AppColors.accent,
     Duration duration = const Duration(seconds: 4),
   }) {
@@ -63,9 +64,9 @@ class _BannerWidgetState extends State<_BannerWidget> with SingleTickerProviderS
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: const Duration(milliseconds: 260),
     );
-    _slideAnimation = Tween<double>(begin: -50, end: 0).animate(
+    _slideAnimation = Tween<double>(begin: -24, end: 0).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
     );
     _opacityAnimation = Tween<double>(begin: 0, end: 1).animate(_animController);
@@ -85,6 +86,7 @@ class _BannerWidgetState extends State<_BannerWidget> with SingleTickerProviderS
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final topPadding = MediaQuery.of(context).padding.top + 10;
 
     return AnimatedBuilder(
@@ -103,33 +105,27 @@ class _BannerWidgetState extends State<_BannerWidget> with SingleTickerProviderS
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated.withOpacity(0.96),
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: widget.accentColor.withOpacity(0.8), width: 1.2),
+                    border: Border.all(color: p.border, width: 1),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.accentColor.withOpacity(0.3),
+                        color: Colors.black.withValues(alpha: 0.14),
                         blurRadius: 16,
-                        spreadRadius: 1,
-                        offset: const Offset(0, 4),
-                      ),
-                      const BoxShadow(
-                        color: Colors.black54,
-                        blurRadius: 12,
-                        offset: Offset(0, 6),
+                        offset: const Offset(0, 6),
                       ),
                     ],
                   ),
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
-                          color: widget.accentColor.withOpacity(0.18),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: widget.accentColor.withOpacity(0.5), width: 1),
+                          color: widget.accentColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(widget.icon, color: widget.accentColor, size: 20),
+                        child: Icon(widget.icon, color: widget.accentColor, size: 18),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -137,35 +133,20 @@ class _BannerWidgetState extends State<_BannerWidget> with SingleTickerProviderS
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  widget.title.toUpperCase(),
-                                  style: GoogleFonts.orbitron(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: widget.accentColor,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  'NOW',
-                                  style: GoogleFonts.orbitron(
-                                    fontSize: 8.5,
-                                    color: AppColors.textMuted,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              widget.title,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.textPrimary,
+                              ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
                               widget.message,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.text,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                color: p.textSecondary,
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -173,9 +154,8 @@ class _BannerWidgetState extends State<_BannerWidget> with SingleTickerProviderS
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
                       IconButton(
-                        icon: const Icon(Icons.close, size: 16, color: AppColors.textMuted),
+                        icon: Icon(Icons.close_rounded, color: p.textMuted, size: 18),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         onPressed: _dismiss,

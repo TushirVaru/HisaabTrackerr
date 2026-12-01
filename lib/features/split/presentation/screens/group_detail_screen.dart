@@ -113,7 +113,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
     final membersAsync = ref.watch(splitGroupMembersProvider(widget.groupId));
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(widget.groupName),
         actions: [

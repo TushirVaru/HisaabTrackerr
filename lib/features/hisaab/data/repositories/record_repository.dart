@@ -31,6 +31,7 @@ abstract class RecordRepository {
   Future<TransactionRecord> createRecord(TransactionRecord record);
   Future<TransactionRecord> updateRecord(TransactionRecord record);
   Future<void> deleteRecord(int recordId);
+  Future<int> deleteAllRecords();
   Future<void> finalizeRecord({
     required int recordId,
     required int categoryId,

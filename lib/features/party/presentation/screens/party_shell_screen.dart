@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:unified_app/features/auth/presentation/widgets/inline_auth_view.dart';
+import 'package:unified_app/features/shell/presentation/module_tab_bar.dart';
 import 'package:unified_app/features/shell/presentation/shell_navigation_provider.dart';
 import 'party_dashboard_screen.dart';
 import 'party_birthdays_screen.dart';
@@ -9,10 +11,17 @@ import 'party_ipos_screen.dart';
 import 'party_history_screen.dart';
 import 'party_rules_screen.dart';
 
-/// Party Module Root Screen displaying the active local tab (Part 3.2)
-/// Tabs: Dashboard (0), Birthdays (1), IPOs (2), History (3), More/Rules (4).
+/// Party Module Root Screen with top horizontal tab pills.
 class PartyShellScreen extends ConsumerWidget {
   const PartyShellScreen({super.key});
+
+  static const List<ModuleTabItem> _tabItems = [
+    ModuleTabItem(icon: Icons.dashboard_outlined, label: 'Dashboard'),
+    ModuleTabItem(icon: Icons.cake_outlined, label: 'Birthdays'),
+    ModuleTabItem(icon: Icons.trending_up_rounded, label: 'IPOs'),
+    ModuleTabItem(icon: Icons.history_rounded, label: 'History'),
+    ModuleTabItem(icon: Icons.menu_book_outlined, label: 'Rules'),
+  ];
 
   static const List<Widget> _tabs = [
     PartyDashboardScreen(),
@@ -24,20 +33,34 @@ class PartyShellScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
     final authState = ref.watch(authControllerProvider);
     if (authState.status != AuthStatus.authenticated) {
-      return const Scaffold(
-        body: InlineAuthView(
-          moduleName: 'PARTY',
+      return Scaffold(
+        backgroundColor: p.bg,
+        body: const InlineAuthView(
+          moduleName: 'Party',
           description: 'Enforce the Friends Group Agreement for 3 friends: IPO parties, birthdays, and special parties.',
         ),
       );
     }
 
-    final localIndex = ref.watch(moduleNavProvider).partyLocalIndex;
-    return IndexedStack(
-      index: localIndex.clamp(0, _tabs.length - 1),
-      children: _tabs,
+    final localIndex = ref.watch(moduleNavProvider).partyLocalIndex.clamp(0, _tabs.length - 1);
+    return Column(
+      children: [
+        ModuleTabBar(
+          tabs: _tabItems,
+          currentIndex: localIndex,
+          onTabSelected: (index) => ref.read(moduleNavProvider.notifier).setPartyIndex(index),
+          accentColor: p.partyBirthday,
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: localIndex,
+            children: _tabs,
+          ),
+        ),
+      ],
     );
   }
 }

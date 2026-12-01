@@ -74,7 +74,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.bar,
+        backgroundColor: context.palette.surface,
         title: const Text('Daily Statement Settings'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -133,7 +133,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.bar,
+        backgroundColor: context.palette.surface,
         title: const Text('Data Management'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -190,7 +190,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
   }) {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      color: AppColors.surfaceElevated,
+      color: context.palette.surface,
       child: ListTile(
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
@@ -216,7 +216,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Hisaab Settings & Diagnostics'),
         actions: [
@@ -297,7 +297,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
                 ),
                 const SizedBox(height: 8),
                 Card(
-                  color: AppColors.surfaceElevated,
+                  color: context.palette.surface,
                   child: ListTile(
                     leading: const Icon(Icons.schedule, color: AppColors.accent),
                     title: const Text('Daily Statement Config'),
@@ -307,7 +307,7 @@ class _HisaabSettingsScreenState extends State<HisaabSettingsScreen> with Widget
                   ),
                 ),
                 Card(
-                  color: AppColors.surfaceElevated,
+                  color: context.palette.surface,
                   child: ListTile(
                     leading: const Icon(Icons.storage, color: AppColors.accent),
                     title: const Text('Database Backup & Restore'),

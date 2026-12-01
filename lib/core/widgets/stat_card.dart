@@ -3,13 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
-/// Neon-bordered card for metrics and totals (Part 2A.6)
+/// Minimalist metric card with hairline border.
 class StatCard extends StatelessWidget {
   final String title;
   final String value;
   final String? subtitle;
   final IconData? icon;
-  final Color valueColor;
+  final Color? valueColor;
   final Widget? trailingBadge;
   final VoidCallback? onTap;
 
@@ -19,22 +19,25 @@ class StatCard extends StatelessWidget {
     required this.value,
     this.subtitle,
     this.icon,
-    this.valueColor = AppColors.accent,
+    this.valueColor,
     this.trailingBadge,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final effectiveColor = valueColor ?? p.textPrimary;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppColors.radiusCard),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.bar,
+          color: p.surface,
           borderRadius: BorderRadius.circular(AppColors.radiusCard),
-          border: Border.all(color: AppColors.accentLine, width: 1),
+          border: Border.all(color: p.border, width: 1),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,16 +49,15 @@ class StatCard extends StatelessWidget {
                 Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 16, color: AppColors.textSecondary),
+                      Icon(icon, size: 15, color: p.textSecondary),
                       const SizedBox(width: 6),
                     ],
                     Text(
-                      title.toUpperCase(),
-                      style: GoogleFonts.orbitron(
-                        fontSize: 11,
+                      title,
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        letterSpacing: 0.8,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -63,24 +65,25 @@ class StatCard extends StatelessWidget {
                 if (trailingBadge != null) trailingBadge!,
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               value,
-              style: GoogleFonts.orbitron(
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
-                color: valueColor,
-                letterSpacing: 0.5,
+                color: effectiveColor,
+                letterSpacing: -0.4,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 4),
               Text(
                 subtitle!,
-                style: GoogleFonts.rajdhani(
+                style: GoogleFonts.inter(
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w400,
+                  color: p.textMuted,
                 ),
               ),
             ],

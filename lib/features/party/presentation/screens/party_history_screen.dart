@@ -27,7 +27,7 @@ class _PartyHistoryScreenState extends ConsumerState<PartyHistoryScreen> {
     final iposAsync = ref.watch(partyIPOsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           // Sub-tabs: Rejected Birthdays, Settled IPOs, Given Parties (Screenshots 6 & 7)

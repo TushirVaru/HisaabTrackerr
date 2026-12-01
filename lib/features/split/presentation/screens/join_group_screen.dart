@@ -85,7 +85,7 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
     final splitState = ref.watch(splitControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Join Group'),
       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/supabase/supabase_client.dart';
@@ -97,7 +98,12 @@ class AuthController extends Notifier<AuthState> {
     if (client == null || user == null) return;
 
     try {
-      final res = await client.from('profiles').select().eq('id', user.id).maybeSingle();
+      final res = await client
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 6));
       if (res != null) {
         final profile = UserProfile(
           id: user.id,
@@ -117,7 +123,7 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {}
   }
 
-  /// Sign in with email or username and password
+  /// Sign in with email or username and password (single round-trip; profile loads in background)
   Future<bool> signIn(String emailOrUsername, String password) async {
     state = state.copyWith(status: AuthStatus.loading, error: null);
     try {
@@ -129,43 +135,46 @@ class AuthController extends Notifier<AuthState> {
 
       String email = emailOrUsername.trim();
       if (!email.contains('@')) {
-        final res = await client.from('profiles').select('email').eq('username', email).maybeSingle();
+        final res = await client
+            .from('profiles')
+            .select('email')
+            .eq('username', email)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 8));
         if (res != null && res['email'] != null) {
           email = res['email'] as String;
         }
       }
 
-      final authResponse = await client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      final authResponse = await client.auth
+          .signInWithPassword(
+            email: email,
+            password: password,
+          )
+          .timeout(const Duration(seconds: 15));
 
       final user = authResponse.user;
       if (user != null) {
-        final profileRes = await client.from('profiles').select().eq('id', user.id).maybeSingle();
-        final profile = profileRes != null
-            ? UserProfile(
-                id: user.id,
-                email: user.email,
-                username: profileRes['username'] as String?,
-                displayName: profileRes['display_name'] as String?,
-                avatarUrl: profileRes['avatar_url'] as String?,
-              )
-            : UserProfile(id: user.id, email: user.email);
-
         state = AuthState(
           status: AuthStatus.authenticated,
           userId: user.id,
           email: user.email,
-          profile: profile,
-          isPartyMember: profileRes?['is_party_member'] ?? false,
-          isPartyAdmin: profileRes?['is_party_admin'] ?? false,
-          partySlot: profileRes?['party_slot'],
-          mustChangeCredentials: profileRes?['must_change_credentials'] ?? false,
+          profile: UserProfile(id: user.id, email: user.email),
         );
+        // Hydrate full profile in background so login returns immediately
+        Future.microtask(() => refreshProfile());
         return true;
       }
       state = state.copyWith(status: AuthStatus.unauthenticated, error: 'Invalid credentials');
+      return false;
+    } on TimeoutException {
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        error: 'Connection timed out. Please check your internet and try again.',
+      );
+      return false;
+    } on AuthException catch (e) {
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.message);
       return false;
     } catch (e) {
       state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());
@@ -188,14 +197,16 @@ class AuthController extends Notifier<AuthState> {
         return false;
       }
 
-      final authResponse = await client.auth.signUp(
-        email: email.trim(),
-        password: password,
-        data: {
-          if (username != null) 'username': username.trim(),
-          if (displayName != null) 'display_name': displayName.trim(),
-        },
-      );
+      final authResponse = await client.auth
+          .signUp(
+            email: email.trim(),
+            password: password,
+            data: {
+              if (username != null) 'username': username.trim(),
+              if (displayName != null) 'display_name': displayName.trim(),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
       final user = authResponse.user;
       if (user != null) {
@@ -207,6 +218,16 @@ class AuthController extends Notifier<AuthState> {
         );
         return true;
       }
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: 'Sign up failed');
+      return false;
+    } on TimeoutException {
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        error: 'Connection timed out. Please check your internet and try again.',
+      );
+      return false;
+    } on AuthException catch (e) {
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.message);
       return false;
     } catch (e) {
       state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());

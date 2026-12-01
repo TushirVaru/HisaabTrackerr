@@ -13,6 +13,7 @@ import '../../features/split/presentation/screens/join_group_screen.dart';
 import '../../features/party/presentation/screens/party_shell_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/secure_account_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
@@ -44,11 +45,16 @@ class Routes {
 
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
+  late AuthState authState;
 
   RouterNotifier(this._ref) {
+    authState = _ref.read(authControllerProvider);
     _ref.listen<AuthState>(
       authControllerProvider,
-      (_, __) => notifyListeners(),
+      (_, next) {
+        authState = next;
+        notifyListeners();
+      },
     );
   }
 }
@@ -73,14 +79,14 @@ CustomTransitionPage<void> _buildNeonTransition({
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final notifier = ref.watch(routerNotifierProvider);
+  final notifier = ref.read(routerNotifierProvider);
 
   return GoRouter(
     initialLocation: Routes.hisaab,
     debugLogDiagnostics: false,
     refreshListenable: notifier,
     redirect: (context, state) {
-      final authState = ref.read(authControllerProvider);
+      final authState = notifier.authState;
       final isLoggedIn = authState.status == AuthStatus.authenticated;
 
       // Force Secure Account for users flagged with must_change_credentials (Part 4.1)
@@ -113,7 +119,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _buildNeonTransition(
           context: context,
           state: state,
-          child: const SignUpScreen(),
+          child: const SignupScreen(),
         ),
       ),
       GoRoute(

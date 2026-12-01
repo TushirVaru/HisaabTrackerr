@@ -102,6 +102,12 @@ class SqliteRecordRepository implements RecordRepository {
   }
 
   @override
+  Future<int> deleteAllRecords() async {
+    final db = await database;
+    return db.delete(DbConstants.tableRecords);
+  }
+
+  @override
   Future<void> finalizeRecord({
     required int recordId,
     required int categoryId,

@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 import 'app_button.dart';
 
-/// Master Error View widget for handling failed async states (Part 3.3)
+/// Clean error state view.
 class ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
@@ -17,6 +17,8 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -25,45 +27,42 @@ class ErrorView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 72,
-              height: 72,
+              width: 60,
+              height: 60,
               decoration: BoxDecoration(
-                color: AppColors.expense.withOpacity(0.12),
+                color: p.expenseSoft,
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.expense.withOpacity(0.4), width: 1),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline_rounded,
-                size: 38,
-                color: AppColors.expense,
+                size: 28,
+                color: p.expense,
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              'SOMETHING WENT WRONG',
-              style: GoogleFonts.orbitron(
+              'Something went wrong',
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-                letterSpacing: 0.6,
+                color: p.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: GoogleFonts.rajdhani(
-                fontSize: 14,
-                color: AppColors.textSecondary,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: p.textSecondary,
               ),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 20),
               AppButton(
-                label: 'RETRY',
+                label: 'Try again',
                 icon: Icons.refresh_rounded,
                 onPressed: onRetry,
-                width: 130,
                 height: 42,
               ),
             ],

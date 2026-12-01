@@ -124,7 +124,7 @@ class PartyAdminScreen extends ConsumerWidget {
     final obligationsAsync = ref.watch(partyObligationsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [

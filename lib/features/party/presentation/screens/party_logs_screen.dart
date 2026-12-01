@@ -26,7 +26,7 @@ class _PartyLogsScreenState extends ConsumerState<PartyLogsScreen> {
     final logsAsync = ref.watch(partyAuditLogsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           // Header card (Screenshot 8)

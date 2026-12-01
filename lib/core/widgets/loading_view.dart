@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
-/// Master neon loading spinner (Part 3.3)
+/// Clean loading spinner view.
 class LoadingView extends StatelessWidget {
   final String? message;
 
@@ -9,35 +10,28 @@ class LoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.bar,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.accentLine, width: 1),
-              boxShadow: AppColors.neonGlow(color: AppColors.accent, blur: 12, alpha: 0.2),
-            ),
-            child: const CircularProgressIndicator(
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent),
+              valueColor: AlwaysStoppedAnimation<Color>(p.accent),
             ),
           ),
           if (message != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
               message!,
-              style: const TextStyle(
-                fontFamily: 'Orbitron',
-                fontSize: 12,
-                color: AppColors.textSecondary,
-                letterSpacing: 0.6,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: p.textSecondary,
               ),
             ),
           ],

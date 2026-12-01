@@ -11,12 +11,13 @@ import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 
 void showFilterTransactionsSheet(BuildContext context, WidgetRef ref) {
+  final p = context.palette;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: p.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.dialog)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (ctx) => const FilterTransactionsSheet(),
   );
@@ -134,11 +135,10 @@ class _FilterTransactionsSheetState extends ConsumerState<FilterTransactionsShee
               children: [
                 Text(
                   'Filter Transactions',
-                  style: GoogleFonts.orbitron(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.text,
-                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.palette.textPrimary,
                   ),
                 ),
                 TextButton(

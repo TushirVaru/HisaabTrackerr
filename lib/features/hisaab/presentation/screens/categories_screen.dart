@@ -13,18 +13,17 @@ void showAddCategoryDialog(
   String defaultType = 'expense',
   Category? existingCategory,
 ]) {
+  final p = context.palette;
   final nameController = TextEditingController(text: existingCategory?.name ?? '');
   String type = existingCategory?.type ?? defaultType;
 
   final defaultColors = [
-    '0xFFFF5722',
-    '0xFF2196F3',
-    '0xFFE91E63',
-    '0xFF9C27B0',
-    '0xFF00BCD4',
-    '0xFF4CAF50',
-    '0xFFFF9800',
-    '0xFF673AB7',
+    '0xFF0D6E4F',
+    '0xFFC84B31',
+    '0xFF1D4ED8',
+    '0xFFD97706',
+    '0xFF7C3AED',
+    '0xFF0891B2',
   ];
   String selectedColor = existingCategory?.color ?? defaultColors.first;
 
@@ -32,11 +31,14 @@ void showAddCategoryDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog)),
+        backgroundColor: p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: p.border),
+        ),
         title: Text(
-          existingCategory == null ? 'Add Category' : 'Edit Category',
-          style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+          existingCategory == null ? 'Add category' : 'Edit category',
+          style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w700, color: p.textPrimary),
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -45,32 +47,44 @@ void showAddCategoryDialog(
             children: [
               AppTextField(
                 controller: nameController,
-                label: 'Category Name',
+                label: 'Category name',
                 hint: 'e.g. Groceries, Gym, Investments',
-                prefixIcon: Icons.category,
+                prefixIcon: Icons.category_outlined,
               ),
-              const SizedBox(height: 12),
-              const Text('Type', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 14),
+              Text('Type', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   ChoiceChip(
-                    label: const Text('EXPENSE'),
+                    label: const Text('Expense'),
                     selected: type == 'expense',
-                    selectedColor: AppColors.expense,
+                    selectedColor: p.expenseSoft,
+                    side: BorderSide(color: type == 'expense' ? p.expense : p.border),
+                    labelStyle: GoogleFonts.inter(
+                      color: type == 'expense' ? p.expense : p.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
                     onSelected: (_) => setDialogState(() => type = 'expense'),
                   ),
                   const SizedBox(width: 8),
                   ChoiceChip(
-                    label: const Text('INCOME'),
+                    label: const Text('Income'),
                     selected: type == 'income',
-                    selectedColor: AppColors.income,
+                    selectedColor: p.incomeSoft,
+                    side: BorderSide(color: type == 'income' ? p.income : p.border),
+                    labelStyle: GoogleFonts.inter(
+                      color: type == 'income' ? p.income : p.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
                     onSelected: (_) => setDialogState(() => type = 'income'),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              const Text('Color Accent', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              Text('Color', style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -80,13 +94,13 @@ void showAddCategoryDialog(
                     GestureDetector(
                       onTap: () => setDialogState(() => selectedColor = c),
                       child: Container(
-                        width: 32,
-                        height: 32,
+                        width: 28,
+                        height: 28,
                         decoration: BoxDecoration(
                           color: Color(int.parse(c)),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: selectedColor == c ? Colors.white : Colors.transparent,
+                            color: selectedColor == c ? p.textPrimary : Colors.transparent,
                             width: 2.5,
                           ),
                         ),
@@ -98,35 +112,27 @@ void showAddCategoryDialog(
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: Colors.black),
             onPressed: () {
               final name = nameController.text.trim();
               if (name.isEmpty) return;
 
               if (existingCategory == null) {
                 ref.read(categoriesControllerProvider.notifier).createCategory(
-                  name: name,
-                  type: type,
-                  icon: 'category',
-                  color: selectedColor,
-                );
+                      name: name,
+                      type: type,
+                      icon: 'category',
+                      color: selectedColor,
+                    );
               } else {
                 ref.read(categoriesControllerProvider.notifier).updateCategory(
-                  existingCategory.copyWith(
-                    name: name,
-                    type: type,
-                    color: selectedColor,
-                  ),
-                );
+                      existingCategory.copyWith(name: name, type: type, color: selectedColor),
+                    );
               }
               Navigator.pop(ctx);
             },
-            child: Text(existingCategory == null ? 'Add' : 'Save', style: const TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(existingCategory == null ? 'Add' : 'Save'),
           ),
         ],
       ),
@@ -134,7 +140,7 @@ void showAddCategoryDialog(
   );
 }
 
-/// Categories screen matching Screenshot 5 in Futuristic Dark UI
+/// Swiss-Editorial Categories Screen with grouped inset sheets.
 class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({super.key});
 
@@ -162,166 +168,101 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> with Single
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final categoriesState = ref.watch(categoriesControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bar,
-        elevation: 0,
-        title: Text(
-          'Categories',
-          style: GoogleFonts.orbitron(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
-            letterSpacing: 0.5,
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Categories',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => showAddCategoryDialog(
+                    context,
+                    ref,
+                    _tabController.index == 0 ? 'expense' : 'income',
+                  ),
+                  icon: Icon(Icons.add_rounded, size: 17, color: p.accent),
+                  label: Text('Add', style: GoogleFonts.inter(fontWeight: FontWeight.w600, color: p.accent)),
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
-            tooltip: 'Refresh',
-            onPressed: () => ref.read(categoriesControllerProvider.notifier).loadCategories(),
+          Container(
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+            child: TabBar(
+              controller: _tabController,
+              indicatorColor: p.textPrimary,
+              indicatorWeight: 2,
+              labelColor: p.textPrimary,
+              unselectedLabelColor: p.textMuted,
+              labelStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600),
+              tabs: [
+                Tab(text: 'Expense (${categoriesState.expenseCategories.length})'),
+                Tab(text: 'Income (${categoriesState.incomeCategories.length})'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: categoriesState.isLoading
+                ? Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2))
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildCategoryTab(p, categoriesState.expenseCategories, 'expense'),
+                      _buildCategoryTab(p, categoriesState.incomeCategories, 'income'),
+                    ],
+                  ),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.accent,
-          indicatorWeight: 3,
-          labelColor: AppColors.accent,
-          unselectedLabelColor: AppColors.textSecondary,
-          labelStyle: GoogleFonts.orbitron(fontSize: 13, fontWeight: FontWeight.bold),
-          tabs: [
-            Tab(text: 'Expense (${categoriesState.expenseCategories.length})'),
-            Tab(text: 'Income (${categoriesState.incomeCategories.length})'),
+      ),
+    );
+  }
+
+  Widget _buildCategoryTab(AppPalette p, List<Category> categories, String type) {
+    if (categories.isEmpty) {
+      return Center(
+        child: Text('No $type categories.', style: GoogleFonts.inter(color: p.textMuted)),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: p.border),
+        ),
+        child: Column(
+          children: [
+            for (int i = 0; i < categories.length; i++) ...[
+              _buildCategoryRow(p, categories[i], type),
+              if (i < categories.length - 1)
+                Divider(height: 1, indent: 46, endIndent: 16, color: p.border),
+            ],
           ],
         ),
       ),
-      body: categoriesState.isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildCategoryTab(categoriesState.expenseCategories, 'expense'),
-                _buildCategoryTab(categoriesState.incomeCategories, 'income'),
-              ],
-            ),
     );
   }
 
-  Widget _buildCategoryTab(List<Category> categories, String type) {
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 80),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Banner matching Screenshot 5
-          Container(
-            margin: const EdgeInsets.all(AppSpacing.md),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.accentFill,
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              border: Border.all(color: AppColors.accentLine),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.drag_indicator, size: 20, color: AppColors.accent),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Drag handle on the right to reorder categories. Top items appear first in the overlay.',
-                    style: TextStyle(color: AppColors.text, fontSize: 12, height: 1.3),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Header Row with Category Count & "+ Add" button matching Screenshot 5
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.md, 4, AppSpacing.md, 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: type == 'expense' ? AppColors.expense : AppColors.income,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${type == 'expense' ? 'Expense' : 'Income'} Categories',
-                      style: GoogleFonts.orbitron(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        '${categories.length}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                InkWell(
-                  onTap: () => showAddCategoryDialog(context, ref, type),
-                  borderRadius: BorderRadius.circular(4),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(Icons.add, size: 16, color: AppColors.accent),
-                        SizedBox(width: 4),
-                        Text(
-                          'Add',
-                          style: TextStyle(
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Category items
-          if (categories.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text('No $type categories.', style: const TextStyle(color: AppColors.textSecondary)),
-              ),
-            )
-          else
-            ...categories.map((cat) => _buildCategoryRow(cat, type)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCategoryRow(Category category, String type) {
-    Color itemColor = AppColors.accent;
+  Widget _buildCategoryRow(AppPalette p, Category category, String type) {
+    Color itemColor = p.accent;
     if (category.color.isNotEmpty) {
       try {
         var hex = category.color.replaceAll('#', '');
@@ -330,46 +271,25 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> with Single
       } catch (_) {}
     }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
-          // Circular Avatar
           Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: itemColor,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.restaurant_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(color: itemColor, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 14),
-          // Category Name
+          const SizedBox(width: 16),
           Expanded(
             child: Text(
               category.name,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppColors.text,
-                fontSize: 15,
-              ),
+              style: GoogleFonts.inter(fontWeight: FontWeight.w500, color: p.textPrimary, fontSize: 14),
             ),
           ),
-          // 3-dots popup menu
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, size: 20, color: AppColors.textSecondary),
-            color: AppColors.surface,
+            icon: Icon(Icons.more_horiz_rounded, size: 18, color: p.textMuted),
+            color: p.surface,
             onSelected: (val) {
               if (val == 'edit') {
                 showAddCategoryDialog(context, ref, type, category);
@@ -378,31 +298,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> with Single
               }
             },
             itemBuilder: (ctx) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit, size: 16, color: AppColors.accent),
-                    SizedBox(width: 8),
-                    Text('Edit', style: TextStyle(color: AppColors.text)),
-                  ],
-                ),
+                child: Text('Edit', style: GoogleFonts.inter(color: p.textPrimary)),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete, size: 16, color: AppColors.expense),
-                    SizedBox(width: 8),
-                    Text('Delete', style: TextStyle(color: AppColors.expense)),
-                  ],
-                ),
+                child: Text('Delete', style: GoogleFonts.inter(color: p.expense)),
               ),
             ],
           ),
-          const SizedBox(width: 6),
-          // Drag handle matching Screenshot 5
-          const Icon(Icons.menu, size: 20, color: AppColors.textMuted),
         ],
       ),
     );

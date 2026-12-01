@@ -105,7 +105,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                 ),
                 Text(
                   'Create a group',
-                  style: GoogleFonts.orbitron(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: AppColors.text,
@@ -122,7 +122,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                         )
                       : Text(
                           'Done',
-                          style: GoogleFonts.orbitron(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: AppColors.income,
@@ -414,7 +414,7 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Text(
               'From your contacts',
-              style: GoogleFonts.orbitron(
+              style: GoogleFonts.plusJakartaSans(
                 color: AppColors.textMuted,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
@@ -530,7 +530,7 @@ class _AddFriendToGroupSheet extends ConsumerWidget {
                 ),
                 Text(
                   'Add to $groupName',
-                  style: GoogleFonts.orbitron(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: AppColors.text,
@@ -579,7 +579,7 @@ class _AddFriendToGroupSheet extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Text(
               'Select from your friends',
-              style: GoogleFonts.orbitron(fontSize: 12, color: AppColors.textMuted, fontWeight: FontWeight.bold),
+              style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted, fontWeight: FontWeight.bold),
             ),
           ),
 
@@ -732,7 +732,7 @@ class _GroupInviteSheetState extends ConsumerState<_GroupInviteSheet> {
             children: [
               Text(
                 'Invite to "${widget.group.name}"',
-                style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
               ),
               IconButton(
                 icon: const Icon(Icons.close, color: AppColors.textMuted),
@@ -755,7 +755,7 @@ class _GroupInviteSheetState extends ConsumerState<_GroupInviteSheet> {
                 const SizedBox(height: 6),
                 SelectableText(
                   code,
-                  style: GoogleFonts.orbitron(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: AppColors.accent,

@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/repositories/record_repository.dart';
-import 'package:unified_app/features/hisaab/platform/hisaab_native_bridge.dart';
 import '../../domain/entities/record.dart';
 import '../controllers/accounts_controller.dart';
 import '../controllers/categories_controller.dart';
@@ -15,7 +14,8 @@ import '../controllers/records_controller.dart';
 import '../widgets/filter_transactions_sheet.dart';
 import '../widgets/hisaab_export_dialog.dart';
 
-/// Records / MyMoney Screen matching Screenshot 1 & 6 in Futuristic Cyberpunk UI
+/// Swiss-Editorial Fintech Records Screen:
+/// Open-canvas hero cashflow + proportional split bar + grouped daily ledger sheets.
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen({super.key});
 
@@ -25,7 +25,7 @@ class RecordsScreen extends ConsumerStatefulWidget {
 
 class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver {
   DateTime _selectedMonth = DateTime.now();
-  String _activeQuickFilter = 'all'; // all, pending, unparsed
+  String _activeQuickFilter = 'all';
 
   @override
   void initState() {
@@ -66,17 +66,17 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     }
 
     ref.read(recordsControllerProvider.notifier).loadRecords(
-      filter: RecordFilter(
-        startTimestamp: start.millisecondsSinceEpoch,
-        endTimestamp: end.millisecondsSinceEpoch,
-        status: statusFilter,
-        type: currentFilter?.type,
-        categoryId: currentFilter?.categoryId,
-        accountId: currentFilter?.accountId,
-        minAmount: currentFilter?.minAmount,
-        maxAmount: currentFilter?.maxAmount,
-      ),
-    );
+          filter: RecordFilter(
+            startTimestamp: start.millisecondsSinceEpoch,
+            endTimestamp: end.millisecondsSinceEpoch,
+            status: statusFilter,
+            type: currentFilter?.type,
+            categoryId: currentFilter?.categoryId,
+            accountId: currentFilter?.accountId,
+            minAmount: currentFilter?.minAmount,
+            maxAmount: currentFilter?.maxAmount,
+          ),
+        );
   }
 
   void _changeMonth(int delta) {
@@ -88,137 +88,178 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final recordsState = ref.watch(recordsControllerProvider);
     final categoriesState = ref.watch(categoriesControllerProvider);
     final accountsState = ref.watch(accountsControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: _buildAppBar(),
+      backgroundColor: p.bg,
       body: RefreshIndicator(
+        color: p.accent,
         onRefresh: () async {
           _loadRecordsForCurrentMonth();
           ref.read(accountsControllerProvider.notifier).loadAccounts();
         },
-        child: Column(
-          children: [
-            // Month Selector Navigator
-            _buildMonthNavigator(),
-
-            // Monthly Net Summary Card (Screenshot 1 & 6)
-            _buildMonthlySummaryCard(recordsState.records),
-
-            // Quick Filter Chips (Screenshot 6: All, Needs Category, Unparsed)
-            _buildQuickFilterChips(recordsState.records),
-
-            // Records List
-            Expanded(
-              child: recordsState.isLoading
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
-                  : recordsState.records.isEmpty
-                      ? _buildEmptyState()
-                      : _buildGroupedRecordsList(recordsState.records, categoriesState, accountsState),
-            ),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _buildTopBar(p)),
+            SliverToBoxAdapter(child: _buildHeroCashflow(p, recordsState.records)),
+            SliverToBoxAdapter(child: _buildFilterStrip(p, recordsState.records)),
+            if (recordsState.isLoading)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2)),
+              )
+            else if (recordsState.records.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _buildEmptyState(p),
+              )
+            else
+              _buildGroupedSliverList(p, recordsState.records, categoriesState, accountsState),
+            const SliverToBoxAdapter(child: SizedBox(height: 96)),
           ],
         ),
       ),
     );
   }
 
-  AppBar _buildAppBar() {
-    return AppBar(
-      backgroundColor: AppColors.bar,
-      elevation: 0,
-      title: Text(
-        'Records',
-        style: GoogleFonts.orbitron(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: AppColors.text,
-          letterSpacing: 0.5,
-        ),
-      ),
-      actions: [
-        // Filter Action (Screenshot 1)
-        IconButton(
-          icon: const Icon(Icons.filter_list_rounded, color: AppColors.accent),
-          tooltip: 'Filter Transactions',
-          onPressed: () => showFilterTransactionsSheet(context, ref),
-        ),
-        // PDF Export Action (Screenshot 1 & 6)
-        IconButton(
-          icon: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.expense),
-          tooltip: 'Export Statement PDF',
-          onPressed: () => showHisaabExportOrBackupModal(context, ref),
-        ),
-        // Upload / Import Bank Statement Action (Screenshot 1, 6 & 7)
-        IconButton(
-          icon: const Icon(Icons.file_upload_outlined, color: AppColors.accent),
-          tooltip: 'Import Bank Statement (PDF)',
-          onPressed: () => context.push(Routes.hisaabImportStatement),
-        ),
-        // Refresh Action
-        IconButton(
-          icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
-          tooltip: 'Refresh',
-          onPressed: _loadRecordsForCurrentMonth,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMonthNavigator() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-      ),
+  Widget _buildTopBar(AppPalette p) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, color: AppColors.accent),
-            onPressed: () => _changeMonth(-1),
-          ),
-          InkWell(
-            onTap: _pickMonthYear,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month_outlined, size: 18, color: AppColors.accent),
-                  const SizedBox(width: 8),
-                  Text(
-                    DateFormat('MMMM yyyy').format(_selectedMonth),
-                    style: GoogleFonts.orbitron(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.text,
-                    ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Records',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: p.textMuted,
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary, size: 20),
-                ],
-              ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: _pickMonthYear,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Row(
+                          children: [
+                            Text(
+                              DateFormat('MMMM yyyy').format(_selectedMonth),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(Icons.keyboard_arrow_down_rounded, color: p.textSecondary, size: 20),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () => _changeMonth(-1),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.chevron_left_rounded, size: 18, color: p.textSecondary),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => _changeMonth(1),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.chevron_right_rounded, size: 18, color: p.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
+          const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.chevron_right_rounded, color: AppColors.accent),
-            onPressed: () => _changeMonth(1),
+            icon: Icon(Icons.notifications_none_rounded, color: p.textSecondary, size: 20),
+            tooltip: 'Notifications',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => context.push(Routes.notifications),
+          ),
+          IconButton(
+            icon: Icon(Icons.tune_rounded, color: p.textSecondary, size: 20),
+            tooltip: 'Filter',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => showFilterTransactionsSheet(context, ref),
+          ),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_horiz_rounded, color: p.textSecondary, size: 20),
+            color: p.surface,
+            tooltip: 'More options',
+            onSelected: (val) {
+              if (val == 'export') {
+                showHisaabExportOrBackupModal(context, ref);
+              } else if (val == 'import') {
+                context.push(Routes.hisaabImportStatement);
+              } else if (val == 'clear_all') {
+                _confirmClearAllTransactions(p);
+              }
+            },
+            itemBuilder: (ctx) => [
+              PopupMenuItem(
+                value: 'export',
+                child: Row(
+                  children: [
+                    Icon(Icons.ios_share_rounded, size: 18, color: p.textPrimary),
+                    const SizedBox(width: 10),
+                    Text('Export & Backup', style: GoogleFonts.inter(color: p.textPrimary, fontSize: 14)),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'import',
+                child: Row(
+                  children: [
+                    Icon(Icons.upload_file_outlined, size: 18, color: p.textPrimary),
+                    const SizedBox(width: 10),
+                    Text('Import Statement', style: GoogleFonts.inter(color: p.textPrimary, fontSize: 14)),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'clear_all',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_sweep_outlined, size: 18, color: p.expense),
+                    const SizedBox(width: 10),
+                    Text('Clear all history', style: GoogleFonts.inter(color: p.expense, fontSize: 14, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMonthlySummaryCard(List<TransactionRecord> records) {
+  Widget _buildHeroCashflow(AppPalette p, List<TransactionRecord> records) {
     double expense = 0;
     double income = 0;
-
     for (final r in records) {
       if (r.isCredit) {
         income += r.amountInRupees;
@@ -228,118 +269,85 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     }
 
     final net = income - expense;
+    final totalFlow = income + expense;
+    final incomeRatio = totalFlow > 0 ? (income / totalFlow).clamp(0.0, 1.0) : 0.5;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    final formatted = NumberFormat('#,##0.00', 'en_IN').format(net.abs());
+    final parts = formatted.split('.');
+    final whole = parts[0];
+    final decimals = parts.length > 1 ? '.${parts[1]}' : '.00';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              // Expense Stat
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: AppColors.expense.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.arrow_upward, size: 12, color: AppColors.expense),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          'Expense',
-                          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '₹${expense.toStringAsFixed(2)}',
-                      style: GoogleFonts.orbitron(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.expense,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(width: 1, height: 36, color: AppColors.border),
-              // Income Stat
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: AppColors.income.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.arrow_downward, size: 12, color: AppColors.income),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Income',
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '₹${income.toStringAsFixed(2)}',
-                        style: GoogleFonts.orbitron(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.income,
-                        ),
-                      ),
-                    ],
+          Text(
+            'Net cashflow',
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: p.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          RichText(
+            text: TextSpan(
+              children: [
+                TextSpan(
+                  text: '${net >= 0 ? '+' : '-'}₹$whole',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w700,
+                    color: net >= 0 ? p.textPrimary : p.expense,
+                    letterSpacing: -1.2,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-            ],
+                TextSpan(
+                  text: decimals,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w500,
+                    color: p.textMuted,
+                    letterSpacing: -0.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: 16),
+          // Thin proportional split bar
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: SizedBox(
+              height: 4,
+              child: totalFlow <= 0
+                  ? Container(color: p.border)
+                  : Row(
+                      children: [
+                        if (income > 0)
+                          Expanded(
+                            flex: (incomeRatio * 1000).round().clamp(1, 1000),
+                            child: Container(color: p.income),
+                          ),
+                        if (income > 0 && expense > 0) const SizedBox(width: 2),
+                        if (expense > 0)
+                          Expanded(
+                            flex: ((1 - incomeRatio) * 1000).round().clamp(1, 1000),
+                            child: Container(color: p.expense),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
           const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Net',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-              Text(
-                '${net >= 0 ? '' : '-'}₹${net.abs().toStringAsFixed(2)}',
-                style: GoogleFonts.orbitron(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: net >= 0 ? AppColors.income : AppColors.expense,
-                ),
-              ),
+              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##0', 'en_IN').format(income)}'),
+              const SizedBox(width: 20),
+              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##0', 'en_IN').format(expense)}'),
             ],
           ),
         ],
@@ -347,145 +355,171 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     );
   }
 
-  Widget _buildQuickFilterChips(List<TransactionRecord> records) {
+  Widget _buildFilterStrip(AppPalette p, List<TransactionRecord> records) {
     final pendingCount = records.where((r) => r.isPending || r.categoryId == null).length;
     final unparsedCount = records.where((r) => r.isUnparsed).length;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
-      child: Row(
-        children: [
-          _buildFilterChip('All (${records.length})', 'all'),
-          const SizedBox(width: 8),
-          _buildFilterChip('Needs Category ($pendingCount)', 'pending', isWarning: pendingCount > 0),
-          const SizedBox(width: 8),
-          _buildFilterChip('Unparsed ($unparsedCount)', 'unparsed'),
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: p.border, width: 1),
+          bottom: BorderSide(color: p.border, width: 1),
+        ),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          children: [
+            _buildFilterTab(p, 'All', records.length, 'all'),
+            const SizedBox(width: 22),
+            _buildFilterTab(p, 'Uncategorized', pendingCount, 'pending', warn: pendingCount > 0),
+            const SizedBox(width: 22),
+            _buildFilterTab(p, 'Unparsed', unparsedCount, 'unparsed'),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildFilterChip(String label, String key, {bool isWarning = false}) {
-    final isSelected = _activeQuickFilter == key;
+  Widget _buildFilterTab(AppPalette p, String label, int count, String key, {bool warn = false}) {
+    final selected = _activeQuickFilter == key;
+    final activeColor = warn ? p.warning : p.textPrimary;
 
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         setState(() => _activeQuickFilter = key);
         _loadRecordsForCurrentMonth();
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isWarning ? AppColors.warning.withValues(alpha: 0.2) : AppColors.accentFill)
-              : AppColors.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected
-                ? (isWarning ? AppColors.warning : AppColors.accent)
-                : AppColors.border,
-            width: 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected
-                ? (isWarning ? AppColors.warning : AppColors.accent)
-                : AppColors.textSecondary,
-          ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? activeColor : p.textMuted,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '$count',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: selected ? (warn ? p.warning : p.accent) : p.textMuted,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildGroupedRecordsList(
+  Widget _buildGroupedSliverList(
+    AppPalette p,
     List<TransactionRecord> records,
     CategoriesState categoriesState,
     AccountsState accountsState,
   ) {
-    // Group records by calendar day
     final grouped = <String, List<TransactionRecord>>{};
     for (final r in records) {
       final key = DateFormat('yyyy-MM-dd').format(r.date);
       grouped.putIfAbsent(key, () => []).add(r);
     }
 
-    final dates = grouped.keys.toList()
-      ..sort((a, b) => b.compareTo(a)); // Descending by date
+    final dates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+    final todayKey = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final yesterdayKey = DateFormat('yyyy-MM-dd').format(DateTime.now().subtract(const Duration(days: 1)));
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 80),
-      itemCount: dates.length,
-      itemBuilder: (context, index) {
-        final dateKey = dates[index];
-        final dayRecords = grouped[dateKey]!;
-        final date = DateTime.parse(dateKey);
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          final dateKey = dates[index];
+          final dayRecords = grouped[dateKey]!;
+          final date = DateTime.parse(dateKey);
 
-        double dayExpense = 0;
-        double dayIncome = 0;
-        for (final r in dayRecords) {
-          if (r.isCredit) {
-            dayIncome += r.amountInRupees;
+          String dateLabel;
+          if (dateKey == todayKey) {
+            dateLabel = 'Today';
+          } else if (dateKey == yesterdayKey) {
+            dateLabel = 'Yesterday';
           } else {
-            dayExpense += r.amountInRupees;
+            dateLabel = DateFormat('EEE, d MMM').format(date);
           }
-        }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Date Header matching Screenshot 6
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 12, AppSpacing.md, 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    DateFormat('EEE, d MMM yyyy').format(date),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  Row(
+          double dayNet = 0;
+          for (final r in dayRecords) {
+            dayNet += r.isCredit ? r.amountInRupees : -r.amountInRupees;
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (dayExpense > 0)
-                        Text(
-                          '-₹${dayExpense.toStringAsFixed(0)} ',
-                          style: const TextStyle(fontSize: 12, color: AppColors.expense, fontWeight: FontWeight.bold),
+                      Text(
+                        dateLabel,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: p.textSecondary,
                         ),
-                      if (dayIncome > 0)
-                        Text(
-                          '+₹${dayIncome.toStringAsFixed(0)}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.income, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        '${dayNet >= 0 ? '+' : '-'}₹${dayNet.abs().toStringAsFixed(0)}',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: dayNet >= 0 ? p.income : p.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                // Single unified surface sheet for the day's transactions
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: p.border, width: 1),
+                  ),
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < dayRecords.length; i++) ...[
+                        _buildTransactionRow(p, dayRecords[i], categoriesState, accountsState),
+                        if (i < dayRecords.length - 1)
+                          Divider(height: 1, indent: 60, endIndent: 16, color: p.border),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-            // Daily Items
-            ...dayRecords.map((r) => _buildTransactionCard(r, categoriesState, accountsState)),
-          ],
-        );
-      },
+          );
+        },
+        childCount: dates.length,
+      ),
     );
   }
 
-  Widget _buildTransactionCard(
+  Widget _buildTransactionRow(
+    AppPalette p,
     TransactionRecord record,
     CategoriesState categoriesState,
     AccountsState accountsState,
   ) {
     final isDebit = record.isDebit;
-    final amountColor = isDebit ? AppColors.expense : AppColors.income;
     final prefix = isDebit ? '-₹' : '+₹';
 
-    // Find category name
     String? categoryName;
     if (record.categoryId != null) {
       final allCats = [...categoriesState.expenseCategories, ...categoriesState.incomeCategories];
@@ -493,7 +527,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
       if (found.isNotEmpty) categoryName = found.first.name;
     }
 
-    // Find account name
     String? accountName;
     if (record.accountId != null) {
       final found = accountsState.accounts.where((a) => a.id == record.accountId);
@@ -502,175 +535,213 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
     final isNeedsCategory = record.categoryId == null || record.isPending;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(
-          color: isNeedsCategory ? AppColors.warning.withValues(alpha: 0.4) : AppColors.border,
-          width: isNeedsCategory ? 1.5 : 1,
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: isDebit
-                ? AppColors.expense.withValues(alpha: 0.12)
-                : AppColors.income.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            isDebit ? Icons.arrow_outward_rounded : Icons.arrow_downward_rounded,
-            color: amountColor,
-            size: 20,
-          ),
-        ),
-        title: Row(
+    return InkWell(
+      onTap: () => _showRecordActionDialog(p, record, categoriesState),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
           children: [
-            Expanded(
-              child: Text(
-                record.merchant ?? categoryName ?? 'Transaction',
-                style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.text, fontSize: 15),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: isNeedsCategory
+                    ? p.warningSoft
+                    : (isDebit ? p.surfaceElevated : p.incomeSoft),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isDebit ? Icons.north_east_rounded : Icons.south_west_rounded,
+                color: isNeedsCategory
+                    ? p.warning
+                    : (isDebit ? p.textSecondary : p.income),
+                size: 16,
               ),
             ),
-            if (isNeedsCategory) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: AppColors.warning, width: 0.8),
-                ),
-                child: const Text(
-                  'needs category',
-                  style: TextStyle(color: AppColors.warning, fontSize: 10, fontWeight: FontWeight.bold),
-                ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    record.merchant ?? categoryName ?? 'Transaction',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w500,
+                      color: p.textPrimary,
+                      fontSize: 14,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${accountName ?? 'Account'} · ${isNeedsCategory ? 'Needs category' : (categoryName ?? 'SMS')} · ${DateFormat('h:mm a').format(record.date)}',
+                    style: GoogleFonts.inter(
+                      color: isNeedsCategory ? p.warning : p.textMuted,
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
-            ],
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '$prefix${record.amountInRupees.toStringAsFixed(2)}',
+              style: GoogleFonts.plusJakartaSans(
+                color: isDebit ? p.textPrimary : p.income,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '${accountName ?? 'Account'} · ${record.note != null && record.note!.isNotEmpty ? record.note : 'UPI / SMS'} · ${DateFormat('hh:mm a').format(record.date)}',
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        trailing: Text(
-          '$prefix${record.amountInRupees.toStringAsFixed(2)}',
-          style: GoogleFonts.orbitron(
-            color: amountColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 15,
-          ),
-        ),
-        onTap: () => _showRecordActionDialog(record, categoriesState),
       ),
     );
   }
 
-  void _showRecordActionDialog(TransactionRecord record, CategoriesState categoriesState) {
+  void _showRecordActionDialog(AppPalette p, TransactionRecord record, CategoriesState categoriesState) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.dialog)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              record.merchant ?? 'Transaction Details',
-              style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Amount: ₹${record.amountInRupees.toStringAsFixed(2)} (${record.type.toUpperCase()})',
-              style: TextStyle(color: record.isDebit ? AppColors.expense : AppColors.income, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Date & Time: ${DateFormat('dd MMMM yyyy, hh:mm a').format(record.date)}',
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-            if (record.rawSms.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.inputBg,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  record.rawSms,
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                record.merchant ?? 'Transaction details',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: p.textPrimary,
                 ),
               ),
-            ],
-            const SizedBox(height: 16),
-            const Text('Assign Category:', style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600, fontSize: 13)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final cat in categoriesState.expenseCategories.take(6))
-                  ActionChip(
-                    label: Text(cat.name),
-                    backgroundColor: record.categoryId == cat.id ? AppColors.accentFill : AppColors.card,
-                    labelStyle: TextStyle(
-                      color: record.categoryId == cat.id ? AppColors.accent : AppColors.textSecondary,
-                      fontSize: 12,
+              const SizedBox(height: 6),
+              Text(
+                '₹${record.amountInRupees.toStringAsFixed(2)} · ${DateFormat('dd MMM yyyy, h:mm a').format(record.date)}',
+                style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
+              ),
+              if (record.rawSms.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: p.surfaceElevated,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    record.rawSms,
+                    style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                'Assign category',
+                style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final cat in categoriesState.expenseCategories.take(6))
+                    ActionChip(
+                      label: Text(cat.name),
+                      backgroundColor: record.categoryId == cat.id ? p.accentSoft : p.surfaceElevated,
+                      side: BorderSide(color: record.categoryId == cat.id ? p.accent : p.border),
+                      labelStyle: GoogleFonts.inter(
+                        color: record.categoryId == cat.id ? p.accent : p.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ref.read(recordsControllerProvider.notifier).finalizeRecord(
+                              recordId: record.id!,
+                              categoryId: cat.id!,
+                            );
+                      },
                     ),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      ref.read(recordsControllerProvider.notifier).finalizeRecord(
-                        recordId: record.id!,
-                        categoryId: cat.id!,
-                      );
-                    },
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.expense,
+                        side: BorderSide(color: p.expense.withValues(alpha: 0.4)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ref.read(recordsControllerProvider.notifier).deleteRecord(record.id!);
+                      },
+                      child: const Text('Delete'),
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppColors.expense),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      ref.read(recordsControllerProvider.notifier).deleteRecord(record.id!);
-                    },
-                    child: const Text('Delete'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Done'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: Colors.black),
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Close'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  void _confirmClearAllTransactions(AppPalette p) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.surface,
+        title: Text(
+          'Clear all transaction history?',
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: p.textPrimary),
+        ),
+        content: Text(
+          'This will permanently delete all recorded transactions from this device. Your accounts and categories will be kept.',
+          style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: p.expense, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final deleted = await ref.read(recordsControllerProvider.notifier).clearAllRecords();
+              await ref.read(accountsControllerProvider.notifier).loadAccounts();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Cleared $deleted transaction(s) from history')),
+                );
+              }
+            },
+            child: const Text('Delete all'),
+          ),
+        ],
       ),
     );
   }
@@ -689,24 +760,69 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     }
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppPalette p) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.receipt_long_outlined, size: 64, color: AppColors.iconIdle),
-          const SizedBox(height: 16),
-          Text(
-            'No transactions yet',
-            style: GoogleFonts.orbitron(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Add transactions manually or import a bank statement PDF',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.receipt_long_outlined, size: 32, color: p.textMuted),
+            const SizedBox(height: 12),
+            Text(
+              'No transactions yet',
+              style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w600, color: p.textPrimary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Tap + to add a transaction or import a bank statement.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _DotLabel extends StatelessWidget {
+  final Color color;
+  final String label;
+  final String amount;
+
+  const _DotLabel({
+    required this.color,
+    required this.label,
+    required this.amount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label ',
+          style: GoogleFonts.inter(fontSize: 12, color: p.textSecondary),
+        ),
+        Text(
+          amount,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.textPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }

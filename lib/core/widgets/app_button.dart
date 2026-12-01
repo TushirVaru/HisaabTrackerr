@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 
 enum AppButtonVariant { primary, secondary, outline, danger, text }
 
-/// Master reusable Neon button widget (Part 2A)
+/// Clean, tactile fintech button widget.
 class AppButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -28,41 +28,36 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     Color bgColor;
     Color fgColor;
     Color borderColor;
-    List<BoxShadow>? shadows;
 
     switch (variant) {
       case AppButtonVariant.primary:
-        bgColor = AppColors.accentFill;
-        fgColor = AppColors.accent;
-        borderColor = AppColors.accent;
-        shadows = AppColors.neonGlow(color: AppColors.accent, blur: 10, alpha: 0.3);
+        bgColor = p.accent;
+        fgColor = Colors.white;
+        borderColor = p.accent;
         break;
       case AppButtonVariant.secondary:
-        bgColor = AppColors.surfaceElevated;
-        fgColor = AppColors.textPrimary;
-        borderColor = AppColors.accentLine;
-        shadows = null;
+        bgColor = p.surfaceElevated;
+        fgColor = p.textPrimary;
+        borderColor = p.border;
         break;
       case AppButtonVariant.outline:
         bgColor = Colors.transparent;
-        fgColor = AppColors.accent;
-        borderColor = AppColors.accent;
-        shadows = null;
+        fgColor = p.textPrimary;
+        borderColor = p.border;
         break;
       case AppButtonVariant.danger:
-        bgColor = AppColors.expense.withOpacity(0.15);
-        fgColor = AppColors.expense;
-        borderColor = AppColors.expense;
-        shadows = AppColors.neonGlow(color: AppColors.expense, blur: 10, alpha: 0.25);
+        bgColor = p.expenseSoft;
+        fgColor = p.expense;
+        borderColor = p.expense.withValues(alpha: 0.35);
         break;
       case AppButtonVariant.text:
         bgColor = Colors.transparent;
-        fgColor = AppColors.accent;
+        fgColor = p.accent;
         borderColor = Colors.transparent;
-        shadows = null;
         break;
     }
 
@@ -77,22 +72,23 @@ class AppButton extends StatelessWidget {
           onTap: isInteractive ? onPressed : null,
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 140),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: isInteractive ? bgColor : bgColor.withOpacity(0.5),
+              color: isInteractive ? bgColor : bgColor.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(AppColors.radiusInput),
-              border: Border.all(
-                color: isInteractive ? borderColor : borderColor.withOpacity(0.4),
-                width: borderColor == Colors.transparent ? 0 : 1,
-              ),
-              boxShadow: isInteractive ? shadows : null,
+              border: borderColor == Colors.transparent
+                  ? null
+                  : Border.all(
+                      color: isInteractive ? borderColor : borderColor.withValues(alpha: 0.4),
+                      width: 1,
+                    ),
             ),
             child: Center(
               child: isLoading
                   ? SizedBox(
-                      width: 20,
-                      height: 20,
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(fgColor),
@@ -108,11 +104,10 @@ class AppButton extends StatelessWidget {
                         ],
                         Text(
                           label,
-                          style: GoogleFonts.orbitron(
-                            fontSize: 13,
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            letterSpacing: 0.8,
-                            color: isInteractive ? fgColor : fgColor.withOpacity(0.5),
+                            color: isInteractive ? fgColor : fgColor.withValues(alpha: 0.5),
                           ),
                         ),
                       ],

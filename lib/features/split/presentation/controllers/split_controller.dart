@@ -218,18 +218,6 @@ class SplitController extends Notifier<SplitActionState> {
     final user = client?.auth.currentUser;
     final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
 
-    final inviteLink = 'hisaabtrackerr://split/join?code=$inviteCode';
-    final subject = Uri.encodeComponent('$senderName invited you to join "$groupName" on HisaabTrackerr');
-    final body = Uri.encodeComponent(
-      'Hi ${friendName ?? ''}!\n\n'
-      '$senderName has invited you to join the group "$groupName" on HisaabTrackerr to track shared expenses.\n\n'
-      'Click this link to join directly:\n$inviteLink\n\n'
-      'Or enter invite code in the app: $inviteCode\n\n'
-      'Cheers,\nHisaabTrackerr Team',
-    );
-
-    final mailtoUri = Uri.parse('mailto:$email?subject=$subject&body=$body');
-
     // Add placeholder member in group
     try {
       if (client != null) {
@@ -279,6 +267,7 @@ class SplitController extends Notifier<SplitActionState> {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
+    final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
     try {
       if (client != null && user != null) {
         await client.from('split_friends').insert({
@@ -289,6 +278,16 @@ class SplitController extends Notifier<SplitActionState> {
         });
         ref.invalidate(splitFriendsProvider);
       }
+
+      // If email provided, immediately dispatch friend notification email in background
+      if (phoneOrEmail.contains('@')) {
+        EmailNotificationService.instance.sendFriendAddedEmail(
+          toEmail: phoneOrEmail.trim(),
+          friendName: name.trim(),
+          senderName: senderName,
+        );
+      }
+
       state = const SplitActionState(successMessage: 'Friend added');
       return true;
     } catch (e) {
@@ -305,6 +304,8 @@ class SplitController extends Notifier<SplitActionState> {
   }) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
     try {
       if (client != null) {
         await client.from('split_group_members').insert({
@@ -315,6 +316,22 @@ class SplitController extends Notifier<SplitActionState> {
           'role': 'member',
         });
         ref.invalidate(splitGroupMembersProvider(groupId));
+
+        // Send group addition email in background if email is present
+        if (email != null && email.contains('@')) {
+          try {
+            final groupRes = await client.from('split_groups').select('name, invite_code').eq('id', groupId).maybeSingle();
+            final gName = groupRes?['name']?.toString() ?? 'Group';
+            final invCode = groupRes?['invite_code']?.toString() ?? '';
+            EmailNotificationService.instance.sendInviteEmail(
+              toEmail: email.trim(),
+              groupName: gName,
+              inviteCode: invCode,
+              friendName: name.trim(),
+              senderName: senderName,
+            );
+          } catch (_) {}
+        }
       }
       state = const SplitActionState(successMessage: 'Member added');
       return true;

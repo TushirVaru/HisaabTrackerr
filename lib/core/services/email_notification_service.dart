@@ -16,6 +16,76 @@ class EmailNotificationService {
     }
   }
 
+  /// Sends a friend addition notification email in the background
+  Future<bool> sendFriendAddedEmail({
+    required String toEmail,
+    required String friendName,
+    required String senderName,
+  }) async {
+    final cleanEmail = toEmail.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+
+    final subject = '$senderName added you as a friend on HisaabTrackerr';
+    final inviteLink = 'hisaabtrackerr://split';
+
+    final bodyText = '''
+Hi $friendName,
+
+$senderName added you as a friend on HisaabTrackerr!
+
+With HisaabTrackerr, you can track shared expenses, split bills with groups, and settle balances seamlessly.
+
+Open HisaabTrackerr:
+$inviteLink
+
+Best regards,
+HisaabTrackerr Team
+''';
+
+    final bodyHtml = '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0B0E14; color: #E2E8F0; margin: 0; padding: 24px; }
+    .card { background-color: #151A23; border: 1px solid #1E293B; border-radius: 12px; max-width: 520px; margin: 0 auto; padding: 28px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+    .brand { color: #00F5D4; font-size: 20px; font-weight: 800; letter-spacing: 1px; margin-bottom: 20px; }
+    .title { color: #F8FAFC; font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+    .text { color: #94A3B8; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+    .btn { display: inline-block; background-color: #00F5D4; color: #0B0E14; font-weight: 700; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; margin-top: 10px; }
+    .footer { font-size: 11px; color: #64748B; margin-top: 24px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">HISAABTRACKERR</div>
+    <div class="title">Friend Request / Connection</div>
+    <div class="text">
+      Hi <strong>$friendName</strong>,<br><br>
+      <strong>$senderName</strong> added you as a friend on HisaabTrackerr. You can now split bills, track shared expenses, and settle balances together without any hassle.
+    </div>
+    <div style="text-align: center;">
+      <a href="$inviteLink" class="btn">Open HisaabTrackerr</a>
+    </div>
+    <div class="footer">
+      Sent automatically via HisaabTrackerr. No action needed if you were not expecting this invite.
+    </div>
+  </div>
+</body>
+</html>
+''';
+
+    return _dispatchEmail(
+      toEmail: cleanEmail,
+      recipientName: friendName,
+      subject: subject,
+      bodyText: bodyText,
+      bodyHtml: bodyHtml,
+      eventType: 'friend_added',
+    );
+  }
+
   /// Sends a group invitation email in the background without opening the user's mail app
   Future<bool> sendInviteEmail({
     required String toEmail,
@@ -266,20 +336,49 @@ HisaabTrackerr Team
 
     if (apiKey.isNotEmpty || apiUrl.isNotEmpty) {
       try {
-        final uri = Uri.parse(apiUrl.isNotEmpty ? apiUrl : 'https://api.resend.com/emails');
+        final isBrevo = apiKey.startsWith('xkeysib-') || apiUrl.contains('brevo.com');
+        final uri = Uri.parse(
+          apiUrl.isNotEmpty
+              ? apiUrl
+              : (isBrevo ? 'https://api.brevo.com/v3/smtp/email' : 'https://api.resend.com/emails'),
+        );
+
         final request = await HttpClient().postUrl(uri);
         request.headers.set('Content-Type', 'application/json');
-        if (apiKey.isNotEmpty) {
-          request.headers.set('Authorization', 'Bearer $apiKey');
-        }
 
-        final payload = {
-          'from': Env.emailFrom,
-          'to': [toEmail],
-          'subject': subject,
-          'text': bodyText,
-          'html': bodyHtml,
-        };
+        Map<String, dynamic> payload;
+
+        if (isBrevo) {
+          // Brevo API header and structure
+          request.headers.set('api-key', apiKey);
+          final senderEmail = Env.emailFrom.contains('<')
+              ? RegExp(r'<([^>]+)>').firstMatch(Env.emailFrom)?.group(1) ?? 'no-reply@hisaabtrackerr.app'
+              : Env.emailFrom;
+          payload = {
+            'sender': {'name': 'HisaabTrackerr', 'email': senderEmail},
+            'to': [
+              {
+                'email': toEmail,
+                if (recipientName != null && recipientName.isNotEmpty) 'name': recipientName,
+              }
+            ],
+            'subject': subject,
+            'htmlContent': bodyHtml,
+            'textContent': bodyText,
+          };
+        } else {
+          // Resend or generic REST API header and structure
+          if (apiKey.isNotEmpty) {
+            request.headers.set('Authorization', 'Bearer $apiKey');
+          }
+          payload = {
+            'from': Env.emailFrom,
+            'to': [toEmail],
+            'subject': subject,
+            'text': bodyText,
+            'html': bodyHtml,
+          };
+        }
 
         request.add(utf8.encode(jsonEncode(payload)));
         final response = await request.close();

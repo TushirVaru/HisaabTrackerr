@@ -35,59 +35,57 @@ class _ActivityTabScreenState extends ConsumerState<ActivityTabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final activityAsync = ref.watch(splitActivityProvider(null));
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top App Bar matching Screenshot 5
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _isSearching
-                        ? TextField(
-                            controller: _searchController,
-                            autofocus: true,
-                            style: const TextStyle(color: AppColors.text, fontSize: 16),
-                            cursorColor: AppColors.accent,
-                            decoration: InputDecoration(
-                              hintText: 'Search activity...',
-                              hintStyle: const TextStyle(color: AppColors.textMuted),
-                              border: InputBorder.none,
-                              suffixIcon: IconButton(
-                                icon: const Icon(Icons.close, color: AppColors.textMuted),
-                                onPressed: () {
-                                  setState(() {
-                                    _isSearching = false;
-                                    _searchController.clear();
-                                  });
-                                },
-                              ),
-                            ),
-                          )
-                        : Text(
-                            'Recent activity',
-                            style: GoogleFonts.orbitron(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.text,
-                              letterSpacing: 0.5,
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _isSearching
+                      ? TextField(
+                          controller: _searchController,
+                          autofocus: true,
+                          style: GoogleFonts.inter(color: p.textPrimary, fontSize: 15),
+                          cursorColor: p.accent,
+                          decoration: InputDecoration(
+                            hintText: 'Search activity...',
+                            isDense: true,
+                            suffixIcon: IconButton(
+                              icon: Icon(Icons.close_rounded, color: p.textMuted, size: 18),
+                              onPressed: () {
+                                setState(() {
+                                  _isSearching = false;
+                                  _searchController.clear();
+                                });
+                              },
                             ),
                           ),
+                        )
+                      : Text(
+                          'Recent activity',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                ),
+                if (!_isSearching)
+                  IconButton(
+                    icon: Icon(Icons.search_rounded, color: p.textSecondary, size: 20),
+                    onPressed: () => setState(() => _isSearching = true),
                   ),
-                  if (!_isSearching)
-                    IconButton(
-                      icon: const Icon(Icons.search, color: AppColors.text, size: 24),
-                      onPressed: () => setState(() => _isSearching = true),
-                    ),
-                ],
-              ),
+              ],
             ),
-            const Divider(color: AppColors.accentLine, height: 1),
+          ),
+          Divider(color: p.border, height: 1),
 
             Expanded(
               child: RefreshIndicator(
@@ -131,7 +129,6 @@ class _ActivityTabScreenState extends ConsumerState<ActivityTabScreen> {
             ),
           ],
         ),
-      ),
     );
   }
 

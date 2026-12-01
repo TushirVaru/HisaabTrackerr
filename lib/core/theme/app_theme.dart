@@ -3,173 +3,221 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// Cyberpunk / Neon HUD Application Theme (Part 2A)
+/// Refined Minimalist Fintech Application Theme (Adaptive Light & Dark).
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get darkTheme {
-    final base = ThemeData.dark(useMaterial3: true);
+  static ThemeData get darkTheme => _buildTheme(Brightness.dark, AppPalette.dark);
+  static ThemeData get lightTheme => _buildTheme(Brightness.light, AppPalette.light);
 
-    // Orbitron text theme for techno aesthetic
+  static ThemeData _buildTheme(Brightness brightness, AppPalette p) {
+    final base = brightness == Brightness.dark
+        ? ThemeData.dark(useMaterial3: true)
+        : ThemeData.light(useMaterial3: true);
+
     final textTheme = TextTheme(
-      displayLarge: GoogleFonts.orbitron(
+      displayLarge: GoogleFonts.plusJakartaSans(
         fontSize: 32,
         fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
-        letterSpacing: 1.2,
+        color: p.textPrimary,
+        letterSpacing: -0.8,
       ),
-      displayMedium: GoogleFonts.orbitron(
+      displayMedium: GoogleFonts.plusJakartaSans(
         fontSize: 28,
         fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
-        letterSpacing: 1.1,
+        color: p.textPrimary,
+        letterSpacing: -0.6,
       ),
-      displaySmall: GoogleFonts.orbitron(
+      displaySmall: GoogleFonts.plusJakartaSans(
         fontSize: 24,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
-        letterSpacing: 1.0,
+        fontWeight: FontWeight.w700,
+        color: p.textPrimary,
+        letterSpacing: -0.4,
       ),
-      headlineMedium: GoogleFonts.orbitron(
+      headlineMedium: GoogleFonts.plusJakartaSans(
         fontSize: 20,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
-        letterSpacing: 0.8,
+        color: p.textPrimary,
+        letterSpacing: -0.3,
       ),
-      headlineSmall: GoogleFonts.orbitron(
+      headlineSmall: GoogleFonts.plusJakartaSans(
         fontSize: 18,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
-        letterSpacing: 0.6,
+        color: p.textPrimary,
+        letterSpacing: -0.2,
       ),
-      titleLarge: GoogleFonts.orbitron(
+      titleLarge: GoogleFonts.plusJakartaSans(
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
-        letterSpacing: 0.5,
+        color: p.textPrimary,
+        letterSpacing: -0.1,
       ),
-      titleMedium: GoogleFonts.rajdhani(
+      titleMedium: GoogleFonts.inter(
         fontSize: 15,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
-        letterSpacing: 0.4,
+        color: p.textPrimary,
       ),
-      titleSmall: GoogleFonts.rajdhani(
+      titleSmall: GoogleFonts.inter(
         fontSize: 13,
         fontWeight: FontWeight.w500,
-        color: AppColors.textSecondary,
-        letterSpacing: 0.3,
+        color: p.textSecondary,
       ),
-      bodyLarge: GoogleFonts.rajdhani(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
+      bodyLarge: GoogleFonts.inter(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        color: p.textPrimary,
       ),
-      bodyMedium: GoogleFonts.rajdhani(
+      bodyMedium: GoogleFonts.inter(
         fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
+        fontWeight: FontWeight.w400,
+        color: p.textPrimary,
       ),
-      bodySmall: GoogleFonts.rajdhani(
+      bodySmall: GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w400,
-        color: AppColors.textSecondary,
+        color: p.textSecondary,
       ),
-      labelLarge: GoogleFonts.orbitron(
-        fontSize: 12,
+      labelLarge: GoogleFonts.inter(
+        fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: AppColors.accent,
-        letterSpacing: 0.8,
+        color: p.textPrimary,
       ),
-      labelMedium: GoogleFonts.orbitron(
+      labelMedium: GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: p.textSecondary,
+      ),
+      labelSmall: GoogleFonts.inter(
         fontSize: 11,
         fontWeight: FontWeight.w500,
-        color: AppColors.accent,
-        letterSpacing: 0.6,
-      ),
-      labelSmall: GoogleFonts.orbitron(
-        fontSize: 10,
-        fontWeight: FontWeight.w500,
-        color: AppColors.iconIdle,
-        letterSpacing: 0.5,
+        color: p.textMuted,
       ),
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: AppColors.bg,
-      colorScheme: const ColorScheme.dark(
-        surface: AppColors.bar,
-        error: AppColors.expense,
-        primary: AppColors.accent,
-        secondary: AppColors.income,
-        onSurface: AppColors.textPrimary,
-        onSurfaceVariant: AppColors.textSecondary,
-        outline: AppColors.accentLine,
+      scaffoldBackgroundColor: p.bg,
+      extensions: [p],
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: p.accent,
+        onPrimary: Colors.white,
+        secondary: p.income,
+        onSecondary: Colors.white,
+        error: p.expense,
+        onError: Colors.white,
+        surface: p.surface,
+        onSurface: p.textPrimary,
+        onSurfaceVariant: p.textSecondary,
+        outline: p.border,
       ),
       textTheme: textTheme,
       cardTheme: CardThemeData(
-        color: AppColors.bar,
+        color: p.surface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusCard),
-          side: const BorderSide(color: AppColors.accentLine, width: 1),
+          side: BorderSide(color: p.border, width: 1),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.bar,
+        backgroundColor: p.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusDialog),
-          side: const BorderSide(color: AppColors.accentLine, width: 1),
+          side: BorderSide(color: p.border, width: 1),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.bg,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: p.bg,
+        foregroundColor: p.textPrimary,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        centerTitle: true,
-        titleTextStyle: GoogleFonts.orbitron(
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.plusJakartaSans(
           fontSize: 20,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-          letterSpacing: 0.8,
+          fontWeight: FontWeight.w700,
+          color: p.textPrimary,
+          letterSpacing: -0.3,
         ),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.accentLine,
+      dividerTheme: DividerThemeData(
+        color: p.border,
         thickness: 1,
         space: 1,
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: p.surfaceElevated,
+        contentTextStyle: GoogleFonts.inter(color: p.textPrimary, fontSize: 13),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: p.border, width: 1),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: p.accent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppColors.radiusInput),
+          ),
+          textStyle: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: p.accent,
+          textStyle: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceElevated,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        fillColor: p.surfaceElevated,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
-          borderSide: const BorderSide(color: AppColors.accentLine, width: 1),
+          borderSide: BorderSide(color: p.border, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
-          borderSide: const BorderSide(color: AppColors.accentLine, width: 1),
+          borderSide: BorderSide(color: p.border, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
-          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+          borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
-          borderSide: const BorderSide(color: AppColors.expense, width: 1),
+          borderSide: BorderSide(color: p.expense, width: 1),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppColors.radiusInput),
-          borderSide: const BorderSide(color: AppColors.expense, width: 1.5),
+          borderSide: BorderSide(color: p.expense, width: 1.5),
         ),
-        hintStyle: GoogleFonts.rajdhani(
+        hintStyle: GoogleFonts.inter(
           fontSize: 14,
-          color: AppColors.textSecondary,
+          color: p.textMuted,
         ),
-        labelStyle: GoogleFonts.rajdhani(
+        labelStyle: GoogleFonts.inter(
           fontSize: 14,
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
         ),
       ),
     );

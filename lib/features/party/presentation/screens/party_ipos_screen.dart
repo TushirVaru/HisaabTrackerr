@@ -397,7 +397,7 @@ class _PartyIPOsScreenState extends ConsumerState<PartyIPOsScreen> {
     final iposAsync = ref.watch(partyIPOsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           // Filter Tabs & Add IPO action bar

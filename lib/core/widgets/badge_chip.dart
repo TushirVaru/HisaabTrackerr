@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 
 enum BadgeVariant { neutral, income, expense, warning, info }
 
-/// Chip/Badge component with rounded-rect pill styling (Part 2A.6)
+/// Minimalist status pill badge.
 class BadgeChip extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -22,35 +22,30 @@ class BadgeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     Color bg;
     Color fg;
-    Color border;
 
     switch (variant) {
       case BadgeVariant.neutral:
-        bg = AppColors.accentFill;
-        fg = AppColors.accent;
-        border = AppColors.accentBorderSel;
+        bg = p.accentSoft;
+        fg = p.accent;
         break;
       case BadgeVariant.income:
-        bg = AppColors.income.withOpacity(0.12);
-        fg = AppColors.income;
-        border = AppColors.income.withOpacity(0.4);
+        bg = p.incomeSoft;
+        fg = p.income;
         break;
       case BadgeVariant.expense:
-        bg = AppColors.expense.withOpacity(0.12);
-        fg = AppColors.expense;
-        border = AppColors.expense.withOpacity(0.4);
+        bg = p.expenseSoft;
+        fg = p.expense;
         break;
       case BadgeVariant.warning:
-        bg = AppColors.warning.withOpacity(0.12);
-        fg = AppColors.warning;
-        border = AppColors.warning.withOpacity(0.4);
+        bg = p.warningSoft;
+        fg = p.warning;
         break;
       case BadgeVariant.info:
-        bg = AppColors.partyIpo.withOpacity(0.12);
-        fg = AppColors.partyIpo;
-        border = AppColors.partyIpo.withOpacity(0.4);
+        bg = p.partyIpo.withValues(alpha: 0.12);
+        fg = p.partyIpo;
         break;
     }
 
@@ -60,8 +55,7 @@ class BadgeChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(AppColors.radiusNavPill),
-          border: Border.all(color: border, width: 1),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -72,11 +66,10 @@ class BadgeChip extends StatelessWidget {
             ],
             Text(
               label,
-              style: GoogleFonts.orbitron(
-                fontSize: 10,
+              style: GoogleFonts.inter(
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: fg,
-                letterSpacing: 0.5,
               ),
             ),
           ],
