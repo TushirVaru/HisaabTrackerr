@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../domain/entities/budget.dart';
 import '../../data/repositories/budget_repository.dart';
 import '../../data/repositories/sqlite_budget_repository.dart';
@@ -54,6 +55,7 @@ class BudgetsController extends Notifier<BudgetsState> {
       final budgets = await repo.getBudgetsForMonth(month);
       state = state.copyWith(budgets: budgets, isLoading: false);
     } catch (e) {
+      AppLogger.instance.logError('BudgetsController.loadBudgets', e);
       state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
