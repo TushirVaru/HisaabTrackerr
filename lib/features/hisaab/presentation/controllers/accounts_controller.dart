@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../domain/entities/account.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/sqlite_account_repository.dart';
@@ -57,6 +58,7 @@ class AccountsController extends Notifier<AccountsState> {
         isLoading: false,
       );
     } catch (e) {
+      AppLogger.instance.logError('AccountsController.loadAccounts', e);
       state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
