@@ -42,6 +42,7 @@ class HisaabIconHelper {
   static List<MapEntry<String, IconData>> get selectableCategoryIcons =>
       _categoryIcons.entries.toList();
 
+  /// Resolves a Material icon for a category from its stored SQLite key or name.
   static IconData categoryIcon(String? iconKey, {String? fallbackName}) {
     if (iconKey != null && _categoryIcons.containsKey(iconKey)) {
       return _categoryIcons[iconKey]!;
