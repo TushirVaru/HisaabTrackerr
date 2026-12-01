@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../domain/entities/category.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/sqlite_category_repository.dart';
@@ -57,6 +58,7 @@ class CategoriesController extends Notifier<CategoriesState> {
         isLoading: false,
       );
     } catch (e) {
+      AppLogger.instance.logError('CategoriesController.loadCategories', e);
       state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
