@@ -33,6 +33,7 @@ class TransactionAlertBanner {
   static Timer? _coalesceTimer;
   static BuildContext? _lastContext;
 
+  /// Queues and displays a transaction alert popup, coalescing rapid bursts.
   static void show(
     BuildContext context, {
     required bool isCredit,
