@@ -6,6 +6,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/widgets/app_notification_banner.dart';
+import 'core/widgets/transaction_alert_banner.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/notifications/presentation/controllers/transaction_alert_provider.dart';
 import 'features/party/presentation/controllers/party_controller.dart';
@@ -59,13 +60,13 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> {
       if (next == null || next.id == prev?.id) return;
       final hostCtx = _overlayHostContext;
       if (hostCtx == null || !hostCtx.mounted) return;
-      final p = hostCtx.palette;
-      final amountStr = '₹${next.amountInRupees.toStringAsFixed(2)}';
-      _showAckBanner(
-        title: '${next.title} · $amountStr',
-        message: next.subtitle,
-        icon: next.isCredit ? Icons.south_west_rounded : Icons.north_east_rounded,
-        accentColor: next.isCredit ? p.income : p.expense,
+      TransactionAlertBanner.show(
+        hostCtx,
+        isCredit: next.isCredit,
+        amountInRupees: next.amountInRupees,
+        merchantOrNote: next.subtitle,
+        timestamp: next.timestamp,
+        onTap: () => router.push(Routes.notifications),
       );
     });
 
