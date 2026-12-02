@@ -97,7 +97,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Outlined icon button for header actions.
+/// Outlined icon button with optional unread badge for header actions.
 class HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
