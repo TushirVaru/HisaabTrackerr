@@ -38,6 +38,7 @@ class SqliteAccountRepository implements AccountRepository {
     return account;
   }
 
+  /// Unlinks existing transaction references before deleting the account row.
   @override
   Future<void> deleteAccount(int accountId) async {
     final db = await database;
