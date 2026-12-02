@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import 'nav_pill_item.dart';
 
-/// Clean, restrained bottom navigation bar.
+/// Clean, restrained persistent bottom navigation bar for top-level modules.
 class GlobalBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
