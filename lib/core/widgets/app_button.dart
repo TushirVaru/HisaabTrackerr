@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
+/// Visual style variants supported by [AppButton].
 enum AppButtonVariant { primary, secondary, outline, danger, text }
 
 /// Clean, tactile fintech button widget.
