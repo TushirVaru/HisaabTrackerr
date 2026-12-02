@@ -57,6 +57,7 @@ class AppLogo extends StatelessWidget {
   }
 }
 
+/// Paints the interlocking "HT" monogram emblem.
 class _MonogramPainter extends CustomPainter {
   final Color primaryStroke;
   final Color accentColor;
