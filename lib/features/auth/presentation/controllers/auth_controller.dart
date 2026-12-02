@@ -298,7 +298,7 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  /// Clear error
+  /// Clears any active authentication error message from state.
   void clearError() {
     state = state.copyWith(error: null);
   }
