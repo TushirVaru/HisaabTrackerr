@@ -106,6 +106,7 @@ class RecordsController extends Notifier<RecordsState> {
     }
   }
 
+  /// Deletes all transaction records from local storage and refreshes state.
   Future<int> clearAllRecords() async {
     try {
       final repo = ref.read(recordRepositoryProvider);
