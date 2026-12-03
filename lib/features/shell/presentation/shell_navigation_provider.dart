@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/app_logger.dart';
 
+/// Holds the active sub-tab index for Hisaab, Split, and Party modules.
 class ModuleNavState {
   final int hisaabLocalIndex;
   final int splitLocalIndex;
