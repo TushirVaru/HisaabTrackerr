@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
-/// Minimalist top-down toast / banner notification.
+/// Minimalist top-down toast / banner notification overlay.
 class AppNotificationBanner {
   static void show(
     BuildContext context, {
