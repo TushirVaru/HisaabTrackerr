@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
-/// Clean adaptive input field.
+/// Clean adaptive form input field wired to [AppPalette].
 class AppTextField extends StatefulWidget {
   final String? label;
   final String? hint;
