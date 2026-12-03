@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 import 'app_button.dart';
 
-/// Clean empty state view.
+/// Reusable empty state placeholder with optional action button.
 class EmptyState extends StatelessWidget {
   final String title;
   final String hint;
