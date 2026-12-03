@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
-/// Clean loading spinner view.
+/// Reusable centered loading indicator with optional status message.
 class LoadingView extends StatelessWidget {
   final String? message;
 
