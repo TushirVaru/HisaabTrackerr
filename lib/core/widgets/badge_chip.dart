@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
+/// Semantic color variants supported by [BadgeChip].
 enum BadgeVariant { neutral, income, expense, warning, info }
 
 /// Minimalist status pill badge.
