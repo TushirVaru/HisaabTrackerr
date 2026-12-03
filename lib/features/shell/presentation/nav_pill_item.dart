@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 
-/// Minimalist bottom navigation item with crisp icon + label (no pill box).
+/// Minimalist bottom navigation item with crisp icon, label, and optional badge.
 class NavPillItem extends StatelessWidget {
   final IconData icon;
   final IconData? activeIcon;
