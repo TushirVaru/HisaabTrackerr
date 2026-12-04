@@ -1,4 +1,4 @@
-/// Transaction record entity - domain model
+/// Domain model representing a single debit or credit ledger entry.
 class TransactionRecord {
   final int? id;
   final int amount; // minor units (paise)
