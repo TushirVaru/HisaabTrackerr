@@ -1,6 +1,6 @@
 import '../../domain/entities/budget.dart';
 
-/// Repository interface for Budget operations
+/// Abstract repository contract for monthly category budget persistence.
 abstract class BudgetRepository {
   Future<List<Budget>> getBudgetsForMonth(String month);
   Future<void> setBudget({required int categoryId, required String month, required int amount});
