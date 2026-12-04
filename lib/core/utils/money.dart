@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
-/// Pure Dart Money utility for integer minor units (paise/cents).
-/// Part 0 Rule 8, Part 7.2.
+/// Pure Dart utility for exact integer minor-unit (paise/cents) currency math.
 class Money {
   Money._();
 
