@@ -1,6 +1,6 @@
 import '../../domain/entities/category.dart';
 
-/// Repository interface for Category operations
+/// Abstract repository contract for expense and income category management.
 abstract class CategoryRepository {
   Future<List<Category>> getCategories({String? type, bool includeHidden = false});
   Future<Category> createCategory(Category category);
