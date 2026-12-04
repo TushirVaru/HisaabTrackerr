@@ -1,4 +1,4 @@
-/// SQLite table and column constants for Hisaab
+/// SQLite schema table and column constants for the local Hisaab database.
 class DbConstants {
   static const String databaseName = 'hisaab_tracker.db';
   static const int databaseVersion = 1;
