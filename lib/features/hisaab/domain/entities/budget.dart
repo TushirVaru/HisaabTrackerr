@@ -1,4 +1,4 @@
-/// Budget entity - domain model
+/// Domain model representing a monthly spending limit for a category.
 class Budget {
   final int? id;
   final int categoryId;
