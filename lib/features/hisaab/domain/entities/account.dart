@@ -1,4 +1,4 @@
-/// Account entity - domain model
+/// Domain model representing a bank account, card, wallet, or cash source.
 class Account {
   final int? id;
   final String name;
