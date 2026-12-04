@@ -1,6 +1,6 @@
 import '../../domain/entities/account.dart';
 
-/// Repository interface for Account operations
+/// Abstract repository contract for Hisaab account CRUD and balance queries.
 abstract class AccountRepository {
   Future<List<Account>> getAccounts();
   Future<Account> createAccount(Account account);
