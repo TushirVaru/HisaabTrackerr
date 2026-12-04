@@ -1,4 +1,4 @@
-/// Category entity - domain model
+/// Domain model representing an expense or income transaction category.
 class Category {
   final int? id;
   final String name;
