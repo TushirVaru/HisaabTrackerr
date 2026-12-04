@@ -1,4 +1,4 @@
-/// Base failure class for typed error handling
+/// Base sealed failure type for structured domain and service error handling.
 sealed class Failure {
   final String message;
   const Failure(this.message);
