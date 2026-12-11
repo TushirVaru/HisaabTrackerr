@@ -4,8 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Persistent local activity & application logger.
-/// Records all user actions, navigation events, DB operations, and errors to `hisaab_activity.log`.
+/// Persistent local activity and diagnostic logger writing to `hisaab_activity.log`.
 class AppLogger {
   AppLogger._();
   static final AppLogger instance = AppLogger._();
