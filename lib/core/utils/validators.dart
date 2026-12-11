@@ -1,4 +1,4 @@
-/// Input and form validation utility.
+/// Input and form field validation helpers for auth and ledger forms.
 class Validators {
   Validators._();
 
