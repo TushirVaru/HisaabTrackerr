@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
 
+/// Service for dispatching transactional email notifications via Supabase.
 class EmailNotificationService {
   EmailNotificationService._();
   static final EmailNotificationService instance = EmailNotificationService._();
