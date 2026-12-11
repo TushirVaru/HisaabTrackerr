@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/app_logger.dart';
 
-/// App-wide single unified dark theme controller.
+/// Controller maintaining the app-wide unified dark theme mode.
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   ThemeModeNotifier() : super(ThemeMode.dark);
 
