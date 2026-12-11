@@ -10,6 +10,7 @@ final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
   }
 });
 
+/// Initializes and exposes the configured Supabase client instance.
 class SupabaseService {
   static Future<void> init() async {
     if (Env.backendUrl.startsWith('http') && Env.backendAnonKey.isNotEmpty) {
