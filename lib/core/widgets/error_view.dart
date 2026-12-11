@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 import 'app_button.dart';
 
-/// Reusable error state placeholder with optional retry action.
+/// Reusable error-state placeholder widget with an optional retry callback.
 class ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
