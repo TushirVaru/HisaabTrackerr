@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Swiss-Editorial Fintech color palette (Warm Alabaster Light & Warm Charcoal Dark).
+/// Swiss-Editorial Fintech color palette tokens for light and dark surfaces.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   final Color bg;
