@@ -1,5 +1,4 @@
-/// Pure Dart date and time utilities for IST (Asia/Kolkata, UTC+5:30).
-/// Part 0 Rule 9.
+/// Pure Dart date and time helper for IST (Asia/Kolkata, UTC+5:30) conversions.
 class ISTDateTime {
   ISTDateTime._();
 
