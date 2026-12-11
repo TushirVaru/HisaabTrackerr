@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// Refined Minimalist Fintech Application Theme (Adaptive Light & Dark).
+/// Minimalist Fintech application ThemeData factory for light and dark modes.
 class AppTheme {
   AppTheme._();
 
