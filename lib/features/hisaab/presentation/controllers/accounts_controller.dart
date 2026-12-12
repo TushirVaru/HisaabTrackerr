@@ -4,7 +4,7 @@ import '../../domain/entities/account.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/sqlite_account_repository.dart';
 
-/// Provider for AccountRepository
+/// Riverpod provider supplying the active [AccountRepository].
 final accountRepositoryProvider = Provider<AccountRepository>((ref) {
   return SqliteAccountRepository();
 });
