@@ -4,7 +4,7 @@ import '../../domain/entities/account.dart';
 import 'account_repository.dart';
 import 'hisaab_database_helper.dart';
 
-/// SQLite implementation of AccountRepository
+/// SQLite-backed implementation of [AccountRepository].
 class SqliteAccountRepository implements AccountRepository {
   Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
