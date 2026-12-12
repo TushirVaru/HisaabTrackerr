@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/app_logger.dart';
 import '../../../../core/supabase/supabase_client.dart';
 
-/// Auth status enum
+/// Authentication lifecycle states for the current session.
 enum AuthStatus { initial, authenticated, unauthenticated, loading }
 
 class UserProfile {
