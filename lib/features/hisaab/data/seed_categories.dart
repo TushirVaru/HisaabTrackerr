@@ -1,3 +1,4 @@
+/// Seed definition for a default Hisaab income or expense category.
 class SeedCategoryItem {
   final String name;
   final String icon;
