@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 
-/// Clean inline authentication prompt shown inside Split and Party when signed out.
+/// Inline authentication prompt shown in Split and Party tabs when signed out.
 class InlineAuthView extends StatelessWidget {
   final String moduleName;
   final String description;
