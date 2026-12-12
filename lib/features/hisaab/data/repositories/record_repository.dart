@@ -1,6 +1,6 @@
 import '../../domain/entities/record.dart';
 
-/// Filter options for querying records
+/// Query filter criteria for fetching Hisaab transaction records.
 class RecordFilter {
   final int? startTimestamp;
   final int? endTimestamp;
