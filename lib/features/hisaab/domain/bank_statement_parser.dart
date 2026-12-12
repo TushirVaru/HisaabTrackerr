@@ -1,3 +1,4 @@
+/// Parsed transaction row extracted from an imported bank statement.
 class ParsedStatementRecord {
   final DateTime dateTime;
   final double amount;
