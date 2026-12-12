@@ -5,7 +5,7 @@ import '../../domain/entities/category.dart';
 import 'category_repository.dart';
 import 'hisaab_database_helper.dart';
 
-/// SQLite implementation of CategoryRepository
+/// SQLite-backed implementation of [CategoryRepository].
 class SqliteCategoryRepository implements CategoryRepository {
   Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
