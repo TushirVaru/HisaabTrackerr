@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../db_constants.dart';
 import '../seed_categories.dart';
 
+/// Singleton SQLite database helper managing schema creation and migrations.
 class HisaabDatabaseHelper {
   static final HisaabDatabaseHelper instance = HisaabDatabaseHelper._init();
   static Database? _database;
