@@ -4,7 +4,7 @@ import '../../domain/entities/record.dart';
 import 'record_repository.dart';
 import 'hisaab_database_helper.dart';
 
-/// SQLite implementation of RecordRepository
+/// SQLite-backed implementation of [RecordRepository].
 class SqliteRecordRepository implements RecordRepository {
   Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
