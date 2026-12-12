@@ -4,7 +4,7 @@ import '../../domain/entities/category.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/sqlite_category_repository.dart';
 
-/// Provider for CategoryRepository
+/// Riverpod provider supplying the active [CategoryRepository].
 final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   return SqliteCategoryRepository();
 });
