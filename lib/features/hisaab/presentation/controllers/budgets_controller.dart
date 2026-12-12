@@ -4,7 +4,7 @@ import '../../domain/entities/budget.dart';
 import '../../data/repositories/budget_repository.dart';
 import '../../data/repositories/sqlite_budget_repository.dart';
 
-/// Provider for BudgetRepository
+/// Riverpod provider supplying the active [BudgetRepository].
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
   return SqliteBudgetRepository();
 });
