@@ -4,7 +4,7 @@ import '../../domain/entities/budget.dart';
 import 'budget_repository.dart';
 import 'hisaab_database_helper.dart';
 
-/// SQLite implementation of BudgetRepository
+/// SQLite-backed implementation of [BudgetRepository].
 class SqliteBudgetRepository implements BudgetRepository {
   Future<Database> get database async => HisaabDatabaseHelper.instance.database;
 
