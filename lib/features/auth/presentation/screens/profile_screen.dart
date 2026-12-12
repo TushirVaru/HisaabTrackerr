@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../controllers/auth_controller.dart';
 import '../../../../core/router/app_router.dart';
 
-/// Profile screen
+/// User account profile and session summary screen.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
