@@ -8,6 +8,7 @@ import 'package:unified_app/core/widgets/app_button.dart';
 import 'package:unified_app/core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
 
+/// Password reset and OTP verification screen.
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
