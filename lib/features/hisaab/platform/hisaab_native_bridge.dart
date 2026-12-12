@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Platform bridge interface connected to Android native Kotlin channel
+/// MethodChannel bridge to the Android native Kotlin SMS/storage integration.
 class HisaabNativeBridge {
   static const String channelName = 'com.example.unified_hub/native';
   static const MethodChannel _channel = MethodChannel(channelName);
