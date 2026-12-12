@@ -11,7 +11,7 @@ import '../../../../core/widgets/app_notification_banner.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
 
-/// Clean, minimalist fintech Login Screen with acknowledgment & post-login navigation.
+/// Minimalist fintech login screen with validation and post-login routing.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
