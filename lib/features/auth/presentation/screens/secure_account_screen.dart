@@ -9,7 +9,7 @@ import 'package:unified_app/core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
 import 'package:unified_app/core/dev/unwired.dart';
 
-/// Party first-login flow (Secure Account) - Part 4.1
+/// Party first-login credential update and email OTP verification screen.
 /// Forced when must_change_credentials = true.
 /// User must set:
 /// 1. New username (4-20 chars)
