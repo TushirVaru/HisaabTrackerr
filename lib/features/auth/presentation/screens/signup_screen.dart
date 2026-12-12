@@ -8,6 +8,7 @@ import 'package:unified_app/core/widgets/app_button.dart';
 import 'package:unified_app/core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
 
+/// New user account registration screen.
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
 
