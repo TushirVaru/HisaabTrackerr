@@ -1,3 +1,4 @@
+/// Match strategy used when deduplicating imported bank statement rows.
 enum DedupMatchReason {
   none,
   upiRefMatch,       // Pass 1: 12-digit UPI reference match
