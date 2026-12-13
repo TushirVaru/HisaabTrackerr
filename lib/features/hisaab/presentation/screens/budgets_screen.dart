@@ -11,6 +11,7 @@ import '../controllers/budgets_controller.dart';
 import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 
+/// Opens a dialog to configure a monthly spending limit for [category].
 void showSetBudgetDialog(
   BuildContext context,
   WidgetRef ref,
