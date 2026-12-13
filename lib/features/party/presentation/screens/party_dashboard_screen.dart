@@ -14,6 +14,7 @@ import 'package:unified_app/features/auth/presentation/controllers/auth_controll
 import '../controllers/party_controller.dart';
 import 'party_birthdays_screen.dart';
 
+/// Main dashboard screen for the Party fund and agreement tracker.
 class PartyDashboardScreen extends ConsumerStatefulWidget {
   const PartyDashboardScreen({super.key});
 
