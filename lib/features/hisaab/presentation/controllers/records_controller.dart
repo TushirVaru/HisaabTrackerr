@@ -5,7 +5,7 @@ import '../../data/repositories/sqlite_record_repository.dart';
 import '../../../notifications/presentation/controllers/transaction_alert_provider.dart';
 import '../../../../core/services/app_logger.dart';
 
-/// Provider for RecordRepository
+/// Riverpod provider supplying the active [RecordRepository].
 final recordRepositoryProvider = Provider<RecordRepository>((ref) {
   return SqliteRecordRepository();
 });
