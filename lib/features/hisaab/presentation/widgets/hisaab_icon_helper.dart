@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme/app_colors.dart';
 
-/// Dynamic icon & bank-badge resolver backed by SQLite `icon` & `name` fields.
+/// Dynamic icon and bank-badge resolver backed by SQLite icon and name fields.
 class HisaabIconHelper {
   HisaabIconHelper._();
 
