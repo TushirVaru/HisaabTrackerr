@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/supabase/supabase_client.dart';
 
+/// Domain model for an in-app notification from Party or Split modules.
 class AppNotification {
   final String id;
   final String module; // 'party' | 'split'
