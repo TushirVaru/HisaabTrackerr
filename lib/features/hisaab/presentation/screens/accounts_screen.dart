@@ -10,6 +10,7 @@ import '../../domain/entities/account.dart';
 import '../controllers/accounts_controller.dart';
 import '../widgets/hisaab_icon_helper.dart';
 
+/// Opens a modal dialog to create or edit a Hisaab [Account].
 void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existingAccount]) {
   final p = context.palette;
   final nameController = TextEditingController(text: existingAccount?.name ?? '');
