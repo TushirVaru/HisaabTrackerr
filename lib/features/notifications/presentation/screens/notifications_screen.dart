@@ -12,7 +12,7 @@ import 'package:unified_app/features/auth/presentation/controllers/auth_controll
 import '../controllers/notifications_controller.dart';
 import '../controllers/transaction_alert_provider.dart';
 
-/// Swiss-Editorial Notification Center with Debit/Credit Auto-Popup & Ledger Alerts.
+/// Notification center displaying module alerts and transaction popups.
 class NotificationCenterScreen extends ConsumerStatefulWidget {
   const NotificationCenterScreen({super.key});
 
