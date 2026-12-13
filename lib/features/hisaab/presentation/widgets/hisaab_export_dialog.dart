@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../platform/hisaab_native_bridge.dart';
 import '../controllers/records_controller.dart';
 
+/// Opens a modal bottom sheet for CSV export, backup, or clearing records.
 void showHisaabExportOrBackupModal(BuildContext context, WidgetRef ref) {
   final p = context.palette;
   showModalBottomSheet(
