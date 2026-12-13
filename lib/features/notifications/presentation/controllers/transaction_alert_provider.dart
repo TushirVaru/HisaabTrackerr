@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Represents an in-app debit or credit alert event for auto-popup & notification feed.
+/// In-app debit or credit alert event for popups and the notification feed.
 class TransactionAlertEvent {
   final String id;
   final String type; // 'debit' or 'credit'
