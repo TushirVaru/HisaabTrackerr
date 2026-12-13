@@ -10,7 +10,7 @@ import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 import '../widgets/hisaab_export_dialog.dart';
 
-/// Swiss-Editorial Analysis Screen: open-canvas donut chart + grouped category sheet.
+/// Monthly spending and income breakdown screen with category donut chart.
 class AnalysisScreen extends ConsumerStatefulWidget {
   const AnalysisScreen({super.key});
 
