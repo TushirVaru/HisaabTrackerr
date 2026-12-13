@@ -10,7 +10,7 @@ import '../controllers/categories_controller.dart';
 import '../controllers/accounts_controller.dart';
 import '../widgets/hisaab_icon_helper.dart';
 
-/// Swiss-Editorial Add Transaction Screen (Expense / Income / Transfer).
+/// Screen for creating or editing an expense, income, or transfer record.
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionRecord? existingRecord;
   final String? initialType;
