@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Side drawer menu following MyMoney style
+/// Navigation drawer menu for switching between Hisaab sections.
 class HisaabDrawer extends StatelessWidget {
   final int currentIndex;
   final Function(int) onItemSelected;
