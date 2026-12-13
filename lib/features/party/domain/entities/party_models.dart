@@ -1,3 +1,4 @@
+/// Domain model representing a registered member in the Party module.
 class PartyMember {
   final String userId;
   final int? slot;
