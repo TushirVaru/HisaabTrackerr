@@ -14,8 +14,7 @@ import '../controllers/records_controller.dart';
 import '../widgets/filter_transactions_sheet.dart';
 import '../widgets/hisaab_export_dialog.dart';
 
-/// Swiss-Editorial Fintech Records Screen:
-/// Open-canvas hero cashflow + proportional split bar + grouped daily ledger sheets.
+/// Ledger screen displaying monthly cashflow totals and grouped daily records.
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen({super.key});
 
