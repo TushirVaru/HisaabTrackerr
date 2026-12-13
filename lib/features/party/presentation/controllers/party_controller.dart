@@ -4,7 +4,7 @@ import 'package:unified_app/core/supabase/supabase_client.dart';
 import 'package:unified_app/features/party/domain/entities/party_models.dart';
 import 'package:unified_app/features/party/domain/party_logic.dart';
 
-/// Immutable UI state for Party module mutations.
+/// Immutable mutation state for Party module actions.
 class PartyActionState {
   final bool isLoading;
   final String? error;
