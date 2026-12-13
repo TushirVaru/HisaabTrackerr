@@ -14,6 +14,7 @@ import '../controllers/accounts_controller.dart';
 import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 
+/// Screen for importing, deduplicating, and committing bank statement rows.
 class ImportBankStatementScreen extends ConsumerStatefulWidget {
   const ImportBankStatementScreen({super.key});
 
