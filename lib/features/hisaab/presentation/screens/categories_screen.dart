@@ -8,6 +8,7 @@ import '../../domain/entities/category.dart';
 import '../controllers/categories_controller.dart';
 import '../widgets/hisaab_icon_helper.dart';
 
+/// Opens a dialog to create or edit a Hisaab [Category].
 void showAddCategoryDialog(
   BuildContext context,
   WidgetRef ref, [
