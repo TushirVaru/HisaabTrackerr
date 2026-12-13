@@ -10,6 +10,7 @@ import '../controllers/accounts_controller.dart';
 import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 
+/// Opens a modal bottom sheet to filter ledger records by type, account, or category.
 void showFilterTransactionsSheet(BuildContext context, WidgetRef ref) {
   final p = context.palette;
   showModalBottomSheet(
