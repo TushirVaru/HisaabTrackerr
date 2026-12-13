@@ -1,6 +1,6 @@
 import '../../../core/utils/ist_date_time.dart';
 
-/// IPO Settlement Result
+/// Computed settlement transfer plan for a Party IPO cycle.
 class IPOSettlementResult {
   final List<IPOParty> parties;
 
