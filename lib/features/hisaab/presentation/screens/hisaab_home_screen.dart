@@ -14,7 +14,7 @@ import 'budgets_screen.dart';
 import 'accounts_screen.dart';
 import 'categories_screen.dart';
 
-/// Hisaab Module Root Screen with top horizontal tab pills and contextual actions.
+/// Root shell screen for the Hisaab module with bottom navigation tabs.
 class HisaabHomeScreen extends ConsumerWidget {
   const HisaabHomeScreen({super.key});
 
