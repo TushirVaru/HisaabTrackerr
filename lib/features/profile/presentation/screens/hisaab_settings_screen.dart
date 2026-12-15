@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/features/hisaab/platform/hisaab_native_bridge.dart';
 
-/// Hisaab Module Settings & Diagnostics (Slice H2 & H3)
+/// Hisaab module permission diagnostics and device integration settings screen.
 class HisaabSettingsScreen extends StatefulWidget {
   const HisaabSettingsScreen({super.key});
 
