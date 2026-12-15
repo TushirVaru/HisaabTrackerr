@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import 'global_bottom_bar.dart';
 
-/// Root application shell hosting the persistent bottom navigation bar.
+/// Root shell widget hosting the active branch and [GlobalBottomBar].
 class ShellScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
