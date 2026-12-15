@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import 'nav_pill_item.dart';
 
+/// Tab descriptor for [LocalBottomBar].
 class LocalTabItem {
   final IconData icon;
   final String label;
