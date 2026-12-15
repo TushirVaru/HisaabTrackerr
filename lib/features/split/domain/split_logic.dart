@@ -3,6 +3,7 @@ import 'entities/split_models.dart';
 
 export 'entities/split_models.dart';
 
+/// Supported expense division strategies in the Split module.
 enum SplitType { equal, exact, percentages, shares, adjustment }
 
 class SplitParticipant {
