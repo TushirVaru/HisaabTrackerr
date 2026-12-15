@@ -13,6 +13,7 @@ import 'package:unified_app/features/auth/presentation/controllers/auth_controll
 import 'package:unified_app/features/party/domain/entities/party_models.dart';
 import '../controllers/party_controller.dart';
 
+/// Opens a dialog to create a new Party IPO allotment cycle.
 void showCreateIPODialog(BuildContext context, WidgetRef ref) {
   final nameController = TextEditingController();
   String type = 'mainboard';
