@@ -17,27 +17,39 @@ class EmailNotificationService {
     }
   }
 
-  /// Sends a friend addition notification email in the background
+  bool _lastDispatchDeliveredExternally = false;
+  bool get lastDispatchDeliveredExternally => _lastDispatchDeliveredExternally;
+
+  /// Sends a friend request email with Accept / Decline deep links in the background.
   Future<bool> sendFriendAddedEmail({
     required String toEmail,
     required String friendName,
     required String senderName,
+    String? requestId,
   }) async {
     final cleanEmail = toEmail.trim();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
 
-    final subject = '$senderName added you as a friend on HisaabTrackerr';
-    final inviteLink = 'hisaabtrackerr://split';
+    final subject = '$senderName sent you a friend request on HisaabTrackerr';
+    final acceptLink = requestId != null && requestId.isNotEmpty
+        ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=accept'
+        : 'hisaabtrackerr://split';
+    final rejectLink = requestId != null && requestId.isNotEmpty
+        ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=reject'
+        : 'hisaabtrackerr://split';
 
     final bodyText = '''
 Hi $friendName,
 
-$senderName added you as a friend on HisaabTrackerr!
+$senderName wants to add you as a friend on HisaabTrackerr to split bills and track shared expenses.
 
-With HisaabTrackerr, you can track shared expenses, split bills with groups, and settle balances seamlessly.
+Accept Request:
+$acceptLink
 
-Open HisaabTrackerr:
-$inviteLink
+Decline Request:
+$rejectLink
+
+Or open HisaabTrackerr -> Split -> Friends to accept or decline in-app.
 
 Best regards,
 HisaabTrackerr Team
@@ -54,23 +66,25 @@ HisaabTrackerr Team
     .brand { color: #00F5D4; font-size: 20px; font-weight: 800; letter-spacing: 1px; margin-bottom: 20px; }
     .title { color: #F8FAFC; font-size: 18px; font-weight: 700; margin-bottom: 12px; }
     .text { color: #94A3B8; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
-    .btn { display: inline-block; background-color: #00F5D4; color: #0B0E14; font-weight: 700; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; margin-top: 10px; }
+    .btn-accept { display: inline-block; background-color: #10B981; color: #0B0E14; font-weight: 700; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-size: 14px; margin: 6px; }
+    .btn-decline { display: inline-block; background-color: #1E293B; color: #F87171; border: 1px solid #EF4444; font-weight: 700; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-size: 14px; margin: 6px; }
     .footer { font-size: 11px; color: #64748B; margin-top: 24px; text-align: center; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="brand">HISAABTRACKERR</div>
-    <div class="title">Friend Request / Connection</div>
+    <div class="title">New Friend Request</div>
     <div class="text">
       Hi <strong>$friendName</strong>,<br><br>
-      <strong>$senderName</strong> added you as a friend on HisaabTrackerr. You can now split bills, track shared expenses, and settle balances together without any hassle.
+      <strong>$senderName</strong> sent you a friend request on HisaabTrackerr. Accept to start splitting bills and tracking shared expenses together.
     </div>
     <div style="text-align: center;">
-      <a href="$inviteLink" class="btn">Open HisaabTrackerr</a>
+      <a href="$acceptLink" class="btn-accept">Accept Request</a>
+      <a href="$rejectLink" class="btn-decline">Decline</a>
     </div>
     <div class="footer">
-      Sent automatically via HisaabTrackerr. No action needed if you were not expecting this invite.
+      Sent automatically via HisaabTrackerr. Ignore or tap Decline if you were not expecting this request.
     </div>
   </div>
 </body>
@@ -83,7 +97,7 @@ HisaabTrackerr Team
       subject: subject,
       bodyText: bodyText,
       bodyHtml: bodyHtml,
-      eventType: 'friend_added',
+      eventType: 'friend_request',
     );
   }
 
@@ -332,6 +346,7 @@ HisaabTrackerr Team
     }
 
     // 2. If an external API key (e.g. Resend, Brevo, SendGrid) or Webhook is configured, dispatch HTTP POST
+    _lastDispatchDeliveredExternally = false;
     final apiKey = Env.emailApiKey.trim();
     final apiUrl = Env.emailApiUrl.trim();
 
@@ -384,9 +399,12 @@ HisaabTrackerr Team
         request.add(utf8.encode(jsonEncode(payload)));
         final response = await request.close();
         debugPrint('[EmailService] External email API status code: ${response.statusCode}');
-        return response.statusCode >= 200 && response.statusCode < 300;
+        final ok = response.statusCode >= 200 && response.statusCode < 300;
+        _lastDispatchDeliveredExternally = ok;
+        return ok;
       } catch (e) {
         debugPrint('[EmailService] Warning: Direct API dispatch error: $e');
+        return false;
       }
     }
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
+import 'package:unified_app/core/utils/money.dart';
 import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 import '../widgets/split_dialogs.dart';
@@ -112,7 +113,7 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '₹${(netPaise.abs() / 100).toStringAsFixed(2)}',
+                    Money.format(netPaise.abs()),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 28,
                       fontWeight: FontWeight.w700,
@@ -151,21 +152,104 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
                         );
                       }
 
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: p.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Column(
-                          children: [
-                            for (int i = 0; i < filtered.length; i++) ...[
-                              _buildFriendRow(p, filtered[i]),
-                              if (i < filtered.length - 1)
-                                Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
-                            ],
+                      final incomingRequests = filtered.where((f) => f.isPending && f.isIncoming).toList();
+                      final sentRequests = filtered.where((f) => f.isPending && !f.isIncoming).toList();
+                      final acceptedFriends = filtered.where((f) => !f.isPending).toList();
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (incomingRequests.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 8),
+                              child: Text(
+                                'Friend Requests (${incomingRequests.length})',
+                                style: GoogleFonts.inter(
+                                  color: p.accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: p.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  for (int i = 0; i < incomingRequests.length; i++) ...[
+                                    _buildIncomingRequestRow(p, incomingRequests[i]),
+                                    if (i < incomingRequests.length - 1)
+                                      Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
                           ],
-                        ),
+                          if (sentRequests.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 8),
+                              child: Text(
+                                'Sent Requests (${sentRequests.length})',
+                                style: GoogleFonts.inter(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: p.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  for (int i = 0; i < sentRequests.length; i++) ...[
+                                    _buildSentRequestRow(p, sentRequests[i]),
+                                    if (i < sentRequests.length - 1)
+                                      Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          if (acceptedFriends.isNotEmpty) ...[
+                            if (incomingRequests.isNotEmpty || sentRequests.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                                child: Text(
+                                  'Friends (${acceptedFriends.length})',
+                                  style: GoogleFonts.inter(
+                                    color: p.textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: p.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  for (int i = 0; i < acceptedFriends.length; i++) ...[
+                                    _buildFriendRow(p, acceptedFriends[i]),
+                                    if (i < acceptedFriends.length - 1)
+                                      Divider(height: 1, indent: 64, endIndent: 16, color: p.border),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       );
                     },
                     loading: () => Padding(
@@ -182,6 +266,105 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
                 ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIncomingRequestRow(AppPalette p, SplitFriend friend) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: p.surfaceElevated,
+            child: Text(
+              friend.name.isNotEmpty ? friend.name[0].toUpperCase() : 'F',
+              style: GoogleFonts.plusJakartaSans(
+                color: p.accent,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  friend.name,
+                  style: GoogleFonts.inter(color: p.textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
+                ),
+                if (friend.username != null && friend.username!.isNotEmpty)
+                  Text(
+                    '@${friend.username}',
+                    style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => ref.read(splitControllerProvider.notifier).declineOrCancelFriendRequest(friend.id),
+            child: Text('Decline', style: GoogleFonts.inter(color: p.expense, fontSize: 12)),
+          ),
+          const SizedBox(width: 4),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: p.income,
+              foregroundColor: p.bg,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: Size.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => ref.read(splitControllerProvider.notifier).acceptFriendRequest(friend.id),
+            child: Text('Accept', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSentRequestRow(AppPalette p, SplitFriend friend) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: p.surfaceElevated,
+            child: Text(
+              friend.name.isNotEmpty ? friend.name[0].toUpperCase() : 'F',
+              style: GoogleFonts.plusJakartaSans(
+                color: p.textSecondary,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  friend.name,
+                  style: GoogleFonts.inter(color: p.textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
+                ),
+                Text(
+                  (friend.username != null && friend.username!.isNotEmpty)
+                      ? '@${friend.username} · Pending'
+                      : 'Request pending',
+                  style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => ref.read(splitControllerProvider.notifier).declineOrCancelFriendRequest(friend.id),
+            child: Text('Cancel', style: GoogleFonts.inter(color: p.textMuted, fontSize: 12)),
           ),
         ],
       ),
@@ -232,7 +415,7 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
               children: [
                 Text('you owe', style: GoogleFonts.inter(color: p.expense, fontSize: 11)),
                 Text(
-                  '₹${(friend.netBalance.abs() / 100).toStringAsFixed(2)}',
+                  Money.format(friend.netBalance.abs()),
                   style: GoogleFonts.plusJakartaSans(
                     color: p.expense,
                     fontSize: 14,
@@ -249,7 +432,7 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
               children: [
                 Text('owes you', style: GoogleFonts.inter(color: p.income, fontSize: 11)),
                 Text(
-                  '₹${(friend.netBalance / 100).toStringAsFixed(2)}',
+                  Money.format(friend.netBalance),
                   style: GoogleFonts.plusJakartaSans(
                     color: p.income,
                     fontSize: 14,
@@ -261,6 +444,45 @@ class _FriendsTabScreenState extends ConsumerState<FriendsTabScreen> {
             )
           else
             Text('Settled', style: GoogleFonts.inter(color: p.textMuted, fontSize: 12)),
+          const SizedBox(width: 4),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_vert_rounded, color: p.textMuted, size: 18),
+            color: p.surface,
+            onSelected: (val) async {
+              if (val == 'remove') {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    backgroundColor: p.surface,
+                    title: Text('Remove Friend?', style: GoogleFonts.plusJakartaSans(color: p.textPrimary)),
+                    content: Text(
+                      'Remove ${friend.name} from your Split friends list?',
+                      style: GoogleFonts.inter(color: p.textSecondary),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text('Cancel', style: GoogleFonts.inter(color: p.textMuted)),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text('Remove', style: GoogleFonts.inter(color: p.expense, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed == true) {
+                  await ref.read(splitControllerProvider.notifier).removeFriend(friend.id);
+                }
+              }
+            },
+            itemBuilder: (ctx) => [
+              PopupMenuItem(
+                value: 'remove',
+                child: Text('Remove friend', style: GoogleFonts.inter(color: p.expense)),
+              ),
+            ],
+          ),
         ],
       ),
     );

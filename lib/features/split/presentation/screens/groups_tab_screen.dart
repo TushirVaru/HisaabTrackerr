@@ -328,11 +328,39 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
             PopupMenuButton<String>(
               icon: Icon(Icons.more_horiz_rounded, color: p.textMuted, size: 18),
               color: p.surface,
-              onSelected: (val) {
+              onSelected: (val) async {
                 if (val == 'invite') {
                   showGroupInviteModal(context, ref, group);
                 } else if (val == 'add_friend') {
                   showAddFriendToGroupModal(context, ref, group.id, group.name);
+                } else if (val == 'remove') {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      backgroundColor: p.surface,
+                      title: Text('Remove Group?', style: GoogleFonts.plusJakartaSans(color: p.textPrimary)),
+                      content: Text(
+                        'Are you sure you want to remove "${group.name}"?',
+                        style: GoogleFonts.inter(color: p.textSecondary),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: Text('Cancel', style: GoogleFonts.inter(color: p.textMuted)),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text('Remove', style: GoogleFonts.inter(color: p.expense, fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await ref.read(splitControllerProvider.notifier).deleteOrLeaveGroup(
+                          group.id,
+                          createdBy: group.createdBy,
+                        );
+                  }
                 }
               },
               itemBuilder: (context) => [
@@ -343,6 +371,10 @@ class _GroupsTabScreenState extends ConsumerState<GroupsTabScreen> {
                 PopupMenuItem(
                   value: 'add_friend',
                   child: Text('Add friends to group', style: GoogleFonts.inter(color: p.textPrimary)),
+                ),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Remove group', style: GoogleFonts.inter(color: p.expense)),
                 ),
               ],
             ),

@@ -10,6 +10,8 @@ import '../../features/split/presentation/screens/split_shell_screen.dart';
 import '../../features/split/presentation/screens/add_expense_screen.dart';
 import '../../features/split/presentation/screens/settle_up_screen.dart';
 import '../../features/split/presentation/screens/join_group_screen.dart';
+import '../../features/split/presentation/controllers/split_controller.dart';
+import '../widgets/app_notification_banner.dart';
 import '../../features/party/presentation/screens/party_shell_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -41,6 +43,7 @@ class Routes {
   static const String splitAddExpense = '/split/add-expense';
   static const String splitSettleUp = '/split/settle-up';
   static const String splitJoin = '/split/join';
+  static const String splitFriendRequest = '/split/friend-request';
   static const String splash = '/splash';
 }
 
@@ -218,6 +221,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: Routes.splitFriendRequest,
+        pageBuilder: (context, state) => _buildNeonTransition(
+          context: context,
+          state: state,
+          child: _FriendRequestActionScreen(
+            requestId: state.uri.queryParameters['id'] ?? '',
+            action: state.uri.queryParameters['action'] ?? '',
+          ),
+        ),
+      ),
+      GoRoute(
         path: Routes.splash,
         pageBuilder: (context, state) => _buildNeonTransition(
           context: context,
@@ -284,3 +298,59 @@ final routerProvider = Provider<GoRouter>((ref) {
     ),
   );
 });
+
+class _FriendRequestActionScreen extends ConsumerStatefulWidget {
+  final String requestId;
+  final String action;
+
+  const _FriendRequestActionScreen({
+    required this.requestId,
+    required this.action,
+  });
+
+  @override
+  ConsumerState<_FriendRequestActionScreen> createState() => _FriendRequestActionScreenState();
+}
+
+class _FriendRequestActionScreenState extends ConsumerState<_FriendRequestActionScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _process());
+  }
+
+  Future<void> _process() async {
+    if (widget.requestId.isNotEmpty) {
+      final ctrl = ref.read(splitControllerProvider.notifier);
+      if (widget.action == 'accept') {
+        await ctrl.acceptFriendRequest(widget.requestId);
+      } else if (widget.action == 'reject' || widget.action == 'decline') {
+        await ctrl.declineOrCancelFriendRequest(widget.requestId);
+      }
+    }
+    if (!mounted) return;
+    final p = context.palette;
+    final isAccept = widget.action == 'accept';
+    context.go(Routes.split);
+    AppNotificationBanner.show(
+      context,
+      title: isAccept ? 'Friend Request Accepted' : 'Friend Request Updated',
+      message: isAccept
+          ? 'You are now connected on Split!'
+          : 'Friend request declined.',
+      icon: isAccept ? Icons.check_circle_outline : Icons.close_rounded,
+      accentColor: isAccept ? p.income : p.textMuted,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Center(
+        child: CircularProgressIndicator(color: p.accent, strokeWidth: 2),
+      ),
+    );
+  }
+}

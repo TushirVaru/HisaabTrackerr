@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -289,65 +290,112 @@ class _AddFriendSheet extends ConsumerStatefulWidget {
 
 class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
   final _searchController = TextEditingController();
+  final _manualNameController = TextEditingController();
+  final _manualContactController = TextEditingController();
+  Timer? _debounce;
   String _filterQuery = '';
+  List<SplitContact> _searchResults = [];
+  bool _isSearching = false;
+  bool _isSubmitting = false;
+  bool _showManualForm = false;
 
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(() {
-      setState(() => _filterQuery = _searchController.text.trim());
+    _searchController.addListener(_onQueryChanged);
+  }
+
+  void _onQueryChanged() {
+    final q = _searchController.text.trim();
+    setState(() => _filterQuery = q);
+    _debounce?.cancel();
+    if (q.replaceFirst(RegExp(r'^@'), '').length < 2) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+    setState(() => _isSearching = true);
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      final results = await ref.read(splitControllerProvider.notifier).searchUsers(q);
+      if (!mounted) return;
+      setState(() {
+        _searchResults = results;
+        _isSearching = false;
+      });
     });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
+    _manualNameController.dispose();
+    _manualContactController.dispose();
     super.dispose();
   }
 
-  void _onAddFriend(String name, String phoneOrEmail) async {
-    // Add friend in real time
-    await ref.read(splitControllerProvider.notifier).addFriend(
+  Future<void> _onAddFriend(String name, String phoneOrEmail, {String? targetUserId}) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+
+    final ok = await ref.read(splitControllerProvider.notifier).addFriend(
           name: name,
           phoneOrEmail: phoneOrEmail,
+          targetUserId: targetUserId,
         );
 
-    // If targetGroupId is provided, also add them to that group in real time!
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _isSubmitting = false);
+      final err = ref.read(splitControllerProvider).error ?? 'Could not add friend';
+      AppNotificationBanner.show(
+        context,
+        title: 'Could Not Send Request',
+        message: err,
+        icon: Icons.error_outline,
+        accentColor: context.palette.expense,
+      );
+      return;
+    }
+
     if (widget.targetGroupId != null) {
       await ref.read(splitControllerProvider.notifier).addFriendToGroup(
             groupId: widget.targetGroupId!,
             name: name,
+            friendId: targetUserId,
+            email: phoneOrEmail.contains('@') && !phoneOrEmail.startsWith('@') ? phoneOrEmail : null,
           );
     }
 
     if (!mounted) return;
+    final msg = ref.read(splitControllerProvider).successMessage ?? 'Sent friend request to $name!';
     Navigator.of(context).pop();
-    // Trigger Real-time In-App Notification Banner!
     AppNotificationBanner.show(
       context,
-      title: 'Friend Added',
-      message: 'Added $name as a friend to Split!',
-      icon: Icons.person_add_alt_1,
-      accentColor: AppColors.income,
+      title: 'Friend Request Sent',
+      message: msg,
+      icon: Icons.mark_email_read_outlined,
+      accentColor: context.palette.income,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final contacts = ref.watch(splitServiceProvider).getContacts(query: _filterQuery);
+    final p = context.palette;
 
     return Container(
-      color: AppColors.background,
+      color: p.bg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Bar with back arrow and input field matching Screenshot 7
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back, color: AppColors.text, size: 24),
+                  icon: Icon(Icons.arrow_back, color: p.textPrimary, size: 24),
                   onPressed: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 8),
@@ -355,15 +403,15 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
                   child: TextField(
                     controller: _searchController,
                     autofocus: true,
-                    style: const TextStyle(color: AppColors.text, fontSize: 16),
-                    cursorColor: AppColors.accent,
+                    style: GoogleFonts.inter(color: p.textPrimary, fontSize: 16),
+                    cursorColor: p.accent,
                     decoration: InputDecoration(
-                      hintText: 'Enter name, email, or phone #',
-                      hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 15),
+                      hintText: 'Search @username, email, or name',
+                      hintStyle: GoogleFonts.inter(color: p.textMuted, fontSize: 15),
                       border: InputBorder.none,
                       suffixIcon: _filterQuery.isNotEmpty
                           ? IconButton(
-                              icon: const Icon(Icons.clear, color: AppColors.textMuted, size: 20),
+                              icon: Icon(Icons.clear, color: p.textMuted, size: 20),
                               onPressed: () => _searchController.clear(),
                             )
                           : null,
@@ -373,13 +421,21 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
               ],
             ),
           ),
-          const Divider(color: AppColors.accentLine, height: 1),
+          Divider(color: p.border, height: 1),
 
-          // "+ Add someone new" action item matching Screenshot 7
+          // Toggle "+ Add someone new" manual form
           InkWell(
             onTap: () {
-              final target = _filterQuery.isNotEmpty ? _filterQuery : 'New Friend';
-              _onAddFriend(target, target);
+              setState(() {
+                _showManualForm = !_showManualForm;
+                if (_showManualForm && _filterQuery.isNotEmpty) {
+                  if (_filterQuery.contains('@') || RegExp(r'^\+?\d+$').hasMatch(_filterQuery)) {
+                    _manualContactController.text = _filterQuery;
+                  } else {
+                    _manualNameController.text = _filterQuery;
+                  }
+                }
+              });
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -389,98 +445,204 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
+                      color: p.surfaceElevated,
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.accentLine),
+                      border: Border.all(color: p.border),
                     ),
-                    child: const Icon(Icons.person_add_alt, color: AppColors.accent, size: 22),
+                    child: Icon(Icons.person_add_alt, color: p.accent, size: 22),
                   ),
                   const SizedBox(width: 16),
-                  Text(
-                    _filterQuery.isNotEmpty ? 'Add "$_filterQuery"' : 'Add someone new',
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Add someone new',
+                          style: GoogleFonts.inter(
+                            color: p.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'Enter name & email or phone to invite',
+                          style: GoogleFonts.inter(color: p.textMuted, fontSize: 12),
+                        ),
+                      ],
                     ),
+                  ),
+                  Icon(
+                    _showManualForm ? Icons.expand_less : Icons.expand_more,
+                    color: p.textMuted,
                   ),
                 ],
               ),
             ),
           ),
 
-          // "From your contacts" section header
+          if (_showManualForm)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _manualNameController,
+                      style: GoogleFonts.inter(color: p.textPrimary, fontSize: 14),
+                      decoration: InputDecoration(
+                        labelText: 'Full Name',
+                        labelStyle: GoogleFonts.inter(color: p.textMuted, fontSize: 13),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _manualContactController,
+                      style: GoogleFonts.inter(color: p.textPrimary, fontSize: 14),
+                      decoration: InputDecoration(
+                        labelText: 'Email, @username, or Phone',
+                        labelStyle: GoogleFonts.inter(color: p.textMuted, fontSize: 13),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: p.accent,
+                        foregroundColor: p.bg,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () {
+                              final name = _manualNameController.text.trim();
+                              final contact = _manualContactController.text.trim();
+                              if (name.isEmpty) return;
+                              _onAddFriend(name, contact);
+                            },
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Send Request / Add Friend', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          Divider(color: p.border, height: 1),
+
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Text(
-              'From your contacts',
+              _filterQuery.replaceFirst(RegExp(r'^@'), '').length < 2
+                  ? 'Type at least 2 characters to search Split users'
+                  : 'Matching Split users',
               style: GoogleFonts.plusJakartaSans(
-                color: AppColors.textMuted,
+                color: p.textMuted,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                letterSpacing: 0.6,
+                letterSpacing: 0.4,
               ),
             ),
           ),
 
-          // Contacts List
           Expanded(
-            child: ListView.separated(
-              itemCount: contacts.length,
-              separatorBuilder: (_, __) => const Divider(color: AppColors.accentLine, height: 1, indent: 76),
-              itemBuilder: (context, index) {
-                final c = contacts[index];
-                return InkWell(
-                  onTap: () => _onAddFriend(c.name, c.phoneOrEmail),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: AppColors.surfaceElevated,
+            child: _isSearching
+                ? Center(child: CircularProgressIndicator(color: p.accent, strokeWidth: 2))
+                : _searchResults.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
                           child: Text(
-                            c.avatarInitials,
-                            style: const TextStyle(
-                              color: AppColors.accent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                            _filterQuery.replaceFirst(RegExp(r'^@'), '').length < 2
+                                ? 'Search by @username or email to send a friend request, or tap "Add someone new" above.'
+                                : 'No registered Split user found for "$_filterQuery". Use "Add someone new" above to add them directly.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(color: p.textMuted, fontSize: 13),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: _searchResults.length,
+                        separatorBuilder: (_, __) => Divider(color: p.border, height: 1, indent: 76),
+                        itemBuilder: (context, index) {
+                          final c = _searchResults[index];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 22,
+                                  backgroundColor: p.surfaceElevated,
+                                  child: Text(
+                                    c.avatarInitials,
+                                    style: TextStyle(
+                                      color: p.accent,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        c.name,
+                                        style: GoogleFonts.inter(
+                                          color: p.textPrimary,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        c.phoneOrEmail,
+                                        style: GoogleFonts.inter(color: p.textMuted, fontSize: 13),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(color: p.accent),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () => _onAddFriend(
+                                            c.name,
+                                            c.email ?? c.phoneOrEmail,
+                                            targetUserId: c.id,
+                                          ),
+                                  child: Text(
+                                    'Send Request',
+                                    style: GoogleFonts.inter(
+                                      color: p.accent,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c.name,
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                c.phoneOrEmail,
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.add_circle_outline, color: AppColors.income, size: 22),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+                          );
+                        },
+                      ),
           ),
         ],
       ),
@@ -586,26 +748,30 @@ class _AddFriendToGroupSheet extends ConsumerWidget {
           Expanded(
             child: friendsAsync.when(
               data: (friends) {
-                if (friends.isEmpty) {
+                final accepted = friends.where((f) => !f.isPending).toList();
+                if (accepted.isEmpty) {
                   return const Center(
-                    child: Text('No friends yet. Add from contacts above!', style: TextStyle(color: AppColors.textMuted)),
+                    child: Text('No accepted friends yet. Send a request or add above!', style: TextStyle(color: AppColors.textMuted)),
                   );
                 }
                 return ListView.separated(
-                  itemCount: friends.length,
+                  itemCount: accepted.length,
                   separatorBuilder: (_, __) => const Divider(color: AppColors.accentLine, height: 1, indent: 70),
                   itemBuilder: (context, idx) {
-                    final f = friends[idx];
+                    final f = accepted[idx];
+                    final sub = (f.username != null && f.username!.isNotEmpty)
+                        ? '@${f.username}'
+                        : (f.email ?? 'Friend');
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor: AppColors.surfaceElevated,
                         child: Text(
-                          f.name[0].toUpperCase(),
+                          f.name.isNotEmpty ? f.name[0].toUpperCase() : 'F',
                           style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.bold),
                         ),
                       ),
                       title: Text(f.name, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
-                      subtitle: Text('@${f.username}', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                      subtitle: Text(sub, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                       trailing: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.accentFill,
@@ -617,7 +783,8 @@ class _AddFriendToGroupSheet extends ConsumerWidget {
                           await ref.read(splitControllerProvider.notifier).addFriendToGroup(
                                 groupId: groupId,
                                 name: f.name,
-                                friendId: f.userId,
+                                friendId: f.userId.isNotEmpty ? f.userId : null,
+                                email: f.email,
                               );
                           if (context.mounted) {
                             AppNotificationBanner.show(

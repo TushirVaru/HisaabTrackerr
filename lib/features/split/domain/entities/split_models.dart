@@ -325,11 +325,13 @@ class SplitFriend {
   final int netBalance; // positive = they owe you, negative = you owe them
   final String currency;
   final String status;
+  final bool isIncoming;
   final bool? _isPending;
 
   String get userId => otherUserId;
   String get displayName => name;
   bool get isPending => _isPending ?? (status == 'pending');
+  bool get isAccepted => status == 'accepted';
 
   const SplitFriend({
     this.id = '',
@@ -345,24 +347,52 @@ class SplitFriend {
     this.netBalance = 0,
     this.currency = 'INR',
     this.status = 'accepted',
+    this.isIncoming = false,
     bool? isPending,
   })  : otherUserId = otherUserId ?? userId ?? '',
         name = name ?? displayName ?? 'Friend',
         _isPending = isPending;
 
-  factory SplitFriend.fromJson(Map<String, dynamic> json) {
+  factory SplitFriend.fromJson(
+    Map<String, dynamic> json, {
+    String? currentUserId,
+    String? currentUserEmail,
+  }) {
+    final rowUserId = json['user_id']?.toString() ?? '';
+    final rowFriendId = json['friend_id']?.toString() ?? '';
+    final rowContact = json['contact_info']?.toString() ?? '';
+    final matchesByEmail = currentUserEmail != null &&
+        currentUserEmail.isNotEmpty &&
+        rowContact.trim().toLowerCase() == currentUserEmail.trim().toLowerCase();
+    final incoming = currentUserId != null &&
+        currentUserId.isNotEmpty &&
+        rowUserId != currentUserId &&
+        (rowFriendId == currentUserId || matchesByEmail);
+    final resolvedOtherId = incoming
+        ? rowUserId
+        : (rowFriendId.isNotEmpty
+            ? rowFriendId
+            : (json['other_user_id']?.toString() ?? ''));
+
     return SplitFriend(
       id: json['id']?.toString() ?? '',
-      userA: json['user_a']?.toString() ?? '',
-      userB: json['user_b']?.toString() ?? '',
-      otherUserId: json['friend_id']?.toString() ?? json['other_user_id']?.toString() ?? json['user_id']?.toString() ?? '',
-      name: json['friend_name']?.toString() ?? json['name']?.toString() ?? json['display_name']?.toString() ?? 'Friend',
-      username: json['username']?.toString(),
-      email: json['email']?.toString() ?? json['contact_info']?.toString(),
+      userA: json['user_a']?.toString() ?? rowUserId,
+      userB: json['user_b']?.toString() ?? rowFriendId,
+      otherUserId: resolvedOtherId,
+      name: json['resolved_name']?.toString() ??
+          json['friend_name']?.toString() ??
+          json['name']?.toString() ??
+          json['display_name']?.toString() ??
+          'Friend',
+      username: json['resolved_username']?.toString() ?? json['username']?.toString(),
+      email: json['resolved_email']?.toString() ??
+          json['email']?.toString() ??
+          json['contact_info']?.toString(),
       avatarUrl: json['avatar_url']?.toString(),
       netBalance: (json['net_balance'] as num?)?.toInt() ?? 0,
       currency: json['currency']?.toString() ?? 'INR',
       status: json['status']?.toString() ?? 'accepted',
+      isIncoming: incoming,
       isPending: json['status'] == 'pending',
     );
   }

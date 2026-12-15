@@ -261,35 +261,164 @@ class SplitController extends Notifier<SplitActionState> {
     }
   }
 
+  /// Search registered users in Supabase `profiles` by username, display name, or email.
+  Future<List<SplitContact>> searchUsers(String query) async {
+    final trimmed = query.trim().replaceFirst(RegExp(r'^@'), '');
+    if (trimmed.length < 2) return const [];
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return const [];
+    try {
+      final res = await client
+          .from('profiles')
+          .select('id, display_name, username, email')
+          .neq('id', user.id)
+          .or('username.ilike.%$trimmed%,display_name.ilike.%$trimmed%,email.ilike.%$trimmed%')
+          .limit(15);
+      return (res as List).map((row) {
+        final m = row as Map<String, dynamic>;
+        final displayName = (m['display_name']?.toString().trim().isNotEmpty == true)
+            ? m['display_name'].toString().trim()
+            : (m['username']?.toString() ?? m['email']?.toString() ?? 'User');
+        final username = m['username']?.toString();
+        final email = m['email']?.toString() ?? '';
+        return SplitContact(
+          id: m['id'].toString(),
+          name: displayName,
+          phoneOrEmail: username != null && username.isNotEmpty ? '@$username' : email,
+          username: username,
+          email: email,
+          isRegisteredUser: true,
+        );
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<bool> addFriend({
     required String name,
     required String phoneOrEmail,
+    String? targetUserId,
   }) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
-    final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
+    if (client == null || user == null) {
+      state = const SplitActionState(error: 'Please sign in to add friends or send requests');
+      return false;
+    }
+
+    final cleanName = name.trim();
+    final cleanContact = phoneOrEmail.trim();
+    final cleanHandle = cleanContact.replaceFirst(RegExp(r'^@'), '');
+    final senderName = user.userMetadata?['display_name'] ?? user.email?.split('@').first ?? 'Your friend';
+
     try {
-      if (client != null && user != null) {
-        await client.from('split_friends').insert({
-          'user_id': user.id,
-          'friend_name': name.trim(),
-          'contact_info': phoneOrEmail.trim(),
-          'status': 'accepted',
-        });
-        ref.invalidate(splitFriendsProvider);
+      // 1. Resolve target registered user if not already supplied
+      String? resolvedTargetId = targetUserId;
+      String? resolvedName;
+      String? resolvedEmail = cleanContact.contains('@') && !cleanContact.startsWith('@') ? cleanContact : null;
+
+      if (resolvedTargetId == null && cleanHandle.isNotEmpty) {
+        final profileMatch = await client
+            .from('profiles')
+            .select('id, display_name, username, email')
+            .or('email.ilike.$cleanHandle,username.ilike.$cleanHandle')
+            .limit(1)
+            .maybeSingle();
+        if (profileMatch != null) {
+          resolvedTargetId = profileMatch['id']?.toString();
+          resolvedName = profileMatch['display_name']?.toString();
+          resolvedEmail = profileMatch['email']?.toString() ?? resolvedEmail;
+        }
       }
 
-      // If email provided, immediately dispatch friend notification email in background
-      if (phoneOrEmail.contains('@')) {
-        EmailNotificationService.instance.sendFriendAddedEmail(
-          toEmail: phoneOrEmail.trim(),
-          friendName: name.trim(),
+      if (resolvedTargetId == user.id) {
+        state = const SplitActionState(error: 'You cannot send a friend request to yourself');
+        return false;
+      }
+
+      // 2. Check for existing friendship or pending request
+      if (resolvedTargetId != null) {
+        final existing = await client
+            .from('split_friends')
+            .select('id, user_id, friend_id, status')
+            .or('and(user_id.eq.${user.id},friend_id.eq.$resolvedTargetId),and(user_id.eq.$resolvedTargetId,friend_id.eq.${user.id})')
+            .limit(1)
+            .maybeSingle();
+        if (existing != null) {
+          final existingStatus = existing['status']?.toString() ?? 'pending';
+          if (existingStatus == 'accepted') {
+            state = const SplitActionState(error: 'Already friends with this user');
+            return false;
+          }
+          // If they already sent us a request, accept it automatically
+          if (existing['user_id']?.toString() == resolvedTargetId) {
+            await client.from('split_friends').update({'status': 'accepted'}).eq('id', existing['id']);
+            ref.invalidate(splitFriendsProvider);
+            state = const SplitActionState(successMessage: 'Friend request accepted!');
+            return true;
+          }
+          state = const SplitActionState(error: 'Friend request already sent');
+          return false;
+        }
+      } else if (cleanContact.isNotEmpty) {
+        final existingLocal = await client
+            .from('split_friends')
+            .select('id')
+            .eq('user_id', user.id)
+            .ilike('contact_info', cleanContact)
+            .limit(1)
+            .maybeSingle();
+        if (existingLocal != null) {
+          state = const SplitActionState(error: 'This contact is already in your friends list');
+          return false;
+        }
+      }
+
+      final inserted = await client.from('split_friends').insert({
+        'user_id': user.id,
+        if (resolvedTargetId != null) 'friend_id': resolvedTargetId,
+        'friend_name': (resolvedName != null && resolvedName.isNotEmpty) ? resolvedName : cleanName,
+        'contact_info': cleanContact,
+        'status': 'pending',
+      }).select('id').single();
+      final requestId = inserted['id']?.toString();
+      ref.invalidate(splitFriendsProvider);
+
+      // Best-effort in-app notification for registered recipient
+      if (resolvedTargetId != null) {
+        try {
+          await client.from('notifications').insert({
+            'user_id': resolvedTargetId,
+            'module': 'split',
+            'title': 'New Friend Request',
+            'body': '$senderName sent you a friend request on Split',
+            'is_read': false,
+          });
+        } catch (_) {}
+      }
+
+      // Send acknowledgment request email when an email address is available
+      bool emailDeliveredExternally = false;
+      if (resolvedEmail != null && resolvedEmail.contains('@')) {
+        await EmailNotificationService.instance.sendFriendAddedEmail(
+          toEmail: resolvedEmail,
+          friendName: cleanName.isNotEmpty ? cleanName : (resolvedName ?? 'Friend'),
           senderName: senderName,
+          requestId: requestId,
         );
+        emailDeliveredExternally = EmailNotificationService.instance.lastDispatchDeliveredExternally;
       }
 
-      state = const SplitActionState(successMessage: 'Friend added');
+      state = SplitActionState(
+        successMessage: resolvedEmail != null && resolvedEmail.contains('@')
+            ? (emailDeliveredExternally
+                ? 'Friend request email sent to $resolvedEmail! Waiting for acceptance.'
+                : 'Friend request saved as Pending & queued in Supabase (configure EMAIL_API_KEY in .env to send live emails).')
+            : 'Friend request sent and awaiting acceptance.',
+      );
       return true;
     } catch (e) {
       state = SplitActionState(error: e.toString());
@@ -612,20 +741,53 @@ class SplitController extends Notifier<SplitActionState> {
     }
   }
 
-  Future<bool> sendFriendRequest(String friendUserId) async {
+  Future<bool> sendFriendRequest(
+    String friendUserId, {
+    String? friendName,
+    String? contactInfo,
+  }) async {
+    return addFriend(
+      name: friendName ?? 'Friend',
+      phoneOrEmail: contactInfo ?? '',
+      targetUserId: friendUserId,
+    );
+  }
+
+  Future<bool> acceptFriendRequest(String friendshipRowId) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
     final user = client?.auth.currentUser;
     try {
-      if (client != null && user != null) {
-        await client.from('split_friends').insert({
-          'user_id': user.id,
-          'friend_id': friendUserId,
-          'status': 'pending',
-        });
+      if (client != null) {
+        final existing = await client
+            .from('split_friends')
+            .select('user_id')
+            .eq('id', friendshipRowId)
+            .maybeSingle();
+
+        await client.from('split_friends').update({
+          'status': 'accepted',
+          if (user != null) 'friend_id': user.id,
+        }).eq('id', friendshipRowId);
+
+        // Best-effort in-app notification back to the requester
+        final requesterId = existing?['user_id']?.toString();
+        if (user != null && requesterId != null && requesterId.isNotEmpty && requesterId != user.id) {
+          final accepterName = user.userMetadata?['display_name'] ?? user.email?.split('@').first ?? 'Your friend';
+          try {
+            await client.from('notifications').insert({
+              'user_id': requesterId,
+              'module': 'split',
+              'title': 'Friend Request Accepted',
+              'body': '$accepterName accepted your friend request on Split',
+              'is_read': false,
+            });
+          } catch (_) {}
+        }
+
         ref.invalidate(splitFriendsProvider);
       }
-      state = const SplitActionState(successMessage: 'Friend request sent');
+      state = const SplitActionState(successMessage: 'Friend request accepted');
       return true;
     } catch (e) {
       state = SplitActionState(error: e.toString());
@@ -633,17 +795,58 @@ class SplitController extends Notifier<SplitActionState> {
     }
   }
 
-  Future<bool> acceptFriendRequest(String friendUserId) async {
+  Future<bool> declineOrCancelFriendRequest(String friendshipRowId) async {
     state = const SplitActionState(isLoading: true);
     final client = ref.read(supabaseClientProvider);
     try {
       if (client != null) {
-        await client.from('split_friends').update({
-          'status': 'accepted',
-        }).eq('id', friendUserId);
+        await client.from('split_friends').delete().eq('id', friendshipRowId);
         ref.invalidate(splitFriendsProvider);
       }
-      state = const SplitActionState(successMessage: 'Friend request accepted');
+      state = const SplitActionState(successMessage: 'Request removed');
+      return true;
+    } catch (e) {
+      state = SplitActionState(error: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> removeFriend(String friendshipRowId) async {
+    return declineOrCancelFriendRequest(friendshipRowId);
+  }
+
+  /// Delete a group if the current user created it, or leave it otherwise.
+  Future<bool> deleteOrLeaveGroup(String groupId, {String? createdBy}) async {
+    state = const SplitActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      state = const SplitActionState(error: 'Please sign in first');
+      return false;
+    }
+    try {
+      final isCreator = createdBy == null || createdBy.isEmpty || createdBy == user.id;
+      if (isCreator) {
+        try {
+          await client.from('split_groups').delete().eq('id', groupId);
+        } catch (_) {
+          await client
+              .from('split_groups')
+              .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+              .eq('id', groupId);
+        }
+      } else {
+        await client
+            .from('split_group_members')
+            .delete()
+            .eq('group_id', groupId)
+            .eq('user_id', user.id);
+      }
+      ref.invalidate(splitGroupsProvider);
+      ref.invalidate(splitActivityProvider(null));
+      state = SplitActionState(
+        successMessage: isCreator ? 'Group removed' : 'Left group',
+      );
       return true;
     } catch (e) {
       state = SplitActionState(error: e.toString());
@@ -677,8 +880,18 @@ class SplitContact {
   final String id;
   final String name;
   final String phoneOrEmail;
+  final String? username;
+  final String? email;
+  final bool isRegisteredUser;
 
-  const SplitContact({required this.id, required this.name, required this.phoneOrEmail});
+  const SplitContact({
+    required this.id,
+    required this.name,
+    required this.phoneOrEmail,
+    this.username,
+    this.email,
+    this.isRegisteredUser = false,
+  });
 
   String get avatarInitials => name.isNotEmpty ? name[0].toUpperCase() : '?';
 }
@@ -693,7 +906,11 @@ final splitGroupsProvider = FutureProvider<List<SplitGroup>>((ref) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
   try {
-    final res = await client.from('split_groups').select().order('created_at', ascending: false);
+    final res = await client
+        .from('split_groups')
+        .select()
+        .isFilter('deleted_at', null)
+        .order('created_at', ascending: false);
     return (res as List).map((g) => SplitGroup.fromJson(g as Map<String, dynamic>)).toList();
   } catch (_) {
     return [];
@@ -702,10 +919,68 @@ final splitGroupsProvider = FutureProvider<List<SplitGroup>>((ref) async {
 
 final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
   final client = ref.read(supabaseClientProvider);
-  if (client == null) return [];
+  final user = client?.auth.currentUser;
+  if (client == null || user == null) return [];
   try {
-    final res = await client.from('split_friends').select();
-    return (res as List).map((f) => SplitFriend.fromJson(f as Map<String, dynamic>)).toList();
+    final userEmail = user.email?.trim() ?? '';
+    final orFilter = userEmail.isNotEmpty
+        ? 'user_id.eq.${user.id},friend_id.eq.${user.id},contact_info.ilike.$userEmail'
+        : 'user_id.eq.${user.id},friend_id.eq.${user.id}';
+    final res = await client
+        .from('split_friends')
+        .select()
+        .or(orFilter)
+        .order('created_at', ascending: false);
+    final rows = (res as List).cast<Map<String, dynamic>>();
+
+    // Collect other user IDs to resolve live profile names & usernames
+    final otherIds = <String>{};
+    for (final row in rows) {
+      final uid = row['user_id']?.toString() ?? '';
+      final fid = row['friend_id']?.toString() ?? '';
+      final isIncomingByEmail = userEmail.isNotEmpty &&
+          (row['contact_info']?.toString().trim().toLowerCase() == userEmail.toLowerCase()) &&
+          uid != user.id;
+      final otherId = (fid == user.id && uid != user.id) || isIncomingByEmail ? uid : fid;
+      if (otherId.isNotEmpty) otherIds.add(otherId);
+    }
+
+    final Map<String, Map<String, dynamic>> profileMap = {};
+    if (otherIds.isNotEmpty) {
+      try {
+        final profRes = await client
+            .from('profiles')
+            .select('id, display_name, username, email, avatar_url')
+            .inFilter('id', otherIds.toList());
+        for (final p in (profRes as List)) {
+          final pm = p as Map<String, dynamic>;
+          profileMap[pm['id'].toString()] = pm;
+        }
+      } catch (_) {}
+    }
+
+    return rows.map((row) {
+      final enriched = Map<String, dynamic>.from(row);
+      final uid = row['user_id']?.toString() ?? '';
+      final fid = row['friend_id']?.toString() ?? '';
+      final isIncomingByEmail = userEmail.isNotEmpty &&
+          (row['contact_info']?.toString().trim().toLowerCase() == userEmail.toLowerCase()) &&
+          uid != user.id;
+      final otherId = (fid == user.id && uid != user.id) || isIncomingByEmail ? uid : fid;
+      final prof = profileMap[otherId];
+      if (prof != null) {
+        final disp = prof['display_name']?.toString();
+        if (disp != null && disp.isNotEmpty) enriched['resolved_name'] = disp;
+        enriched['resolved_username'] = prof['username'];
+        enriched['resolved_email'] = prof['email'];
+        enriched['avatar_url'] = prof['avatar_url'];
+      }
+      return SplitFriend.fromJson(
+        enriched,
+        currentUserId: user.id,
+        currentUserEmail: userEmail,
+      );
+    }).toList();
   } catch (_) {
     return [];
   }
