@@ -11,7 +11,7 @@ import 'party_ipos_screen.dart';
 import 'party_history_screen.dart';
 import 'party_rules_screen.dart';
 
-/// Party Module Root Screen with top horizontal tab pills.
+/// Root shell screen for the Party module with bottom navigation tabs.
 class PartyShellScreen extends ConsumerWidget {
   const PartyShellScreen({super.key});
 
