@@ -1,3 +1,4 @@
+/// Domain model representing a shared expense group in the Split module.
 class SplitGroup {
   final String id;
   final String name;
