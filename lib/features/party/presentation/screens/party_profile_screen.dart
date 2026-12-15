@@ -7,6 +7,7 @@ import 'package:unified_app/core/widgets/app_text_field.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 import '../controllers/party_controller.dart';
 
+/// Party member profile and credential management screen.
 class PartyProfileScreen extends ConsumerStatefulWidget {
   const PartyProfileScreen({super.key});
 
