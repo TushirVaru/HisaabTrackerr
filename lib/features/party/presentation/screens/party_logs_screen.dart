@@ -10,6 +10,7 @@ import 'package:unified_app/core/widgets/loading_view.dart';
 import 'package:unified_app/features/party/domain/entities/party_models.dart';
 import '../controllers/party_controller.dart';
 
+/// Audit log screen displaying Party module mutations and timestamps.
 class PartyLogsScreen extends ConsumerStatefulWidget {
   const PartyLogsScreen({super.key});
 
