@@ -4,7 +4,7 @@ import '../../../../core/services/email_notification_service.dart';
 import '../../../../core/supabase/supabase_client.dart';
 import '../../domain/entities/split_models.dart';
 
-/// Immutable UI state for Split module mutations.
+/// Immutable mutation state for Split module actions.
 class SplitActionState {
   final bool isLoading;
   final String? error;
