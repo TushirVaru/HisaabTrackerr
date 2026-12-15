@@ -25,7 +25,7 @@ class _QueuedAlert {
 
 /// Efficient, hardware-composited fintech transaction pop-up banner with burst coalescing.
 class TransactionAlertBanner {
-  static final NumberFormat _amountFormat = NumberFormat('#,##0.00', 'en_IN');
+  static final NumberFormat _amountFormat = NumberFormat('#,##,##0.00', 'en_IN');
   static final DateFormat _timeFormat = DateFormat('h:mm a');
 
   static OverlayEntry? _activeEntry;

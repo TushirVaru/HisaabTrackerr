@@ -41,8 +41,26 @@ class Money {
     return _symbolTable[currency.toUpperCase()] ?? '$currency ';
   }
 
+  /// Group non-negative integer digits using the Indian numbering system (3,2,2...).
+  static String _groupIndian(int value) {
+    final s = value.toString();
+    if (s.length <= 3) return s;
+    final lastThree = s.substring(s.length - 3);
+    var rest = s.substring(0, s.length - 3);
+    final groups = <String>[];
+    while (rest.length > 2) {
+      groups.insert(0, rest.substring(rest.length - 2));
+      rest = rest.substring(0, rest.length - 2);
+    }
+    if (rest.isNotEmpty) {
+      groups.insert(0, rest);
+    }
+    return '${groups.join(',')},$lastThree';
+  }
+
   /// Format minor units (paise/cents) into display string
   /// Example: format(5000, currency: 'INR') -> '₹50.00'
+  /// Example: format(10000000, currency: 'INR') -> '₹1,00,000.00'
   /// Example: format(-1500, currency: 'INR') -> '-₹15.00'
   static String format(
     int minorUnits, {
@@ -54,6 +72,7 @@ class Money {
     final symbol = includeSymbol ? getSymbol(currency) : '';
     final isNegative = minorUnits < 0;
     final absAmount = minorUnits.abs();
+    final isInr = currency.toUpperCase() == 'INR';
 
     if (decimals == 0) {
       final sign = isNegative ? '-' : '';
@@ -64,15 +83,16 @@ class Money {
     final major = absAmount ~/ factor;
     final minor = absAmount % factor;
 
+    final majorString = isInr ? _groupIndian(major) : major.toString();
     final minorString = minor.toString().padLeft(decimals, '0');
 
     if (compactZeroCents && minor == 0) {
       final sign = isNegative ? '-' : '';
-      return '$sign$symbol$major';
+      return '$sign$symbol$majorString';
     }
 
     final sign = isNegative ? '-' : '';
-    return '$sign$symbol$major.$minorString';
+    return '$sign$symbol$majorString.$minorString';
   }
 
   /// Parse user input string to integer minor units

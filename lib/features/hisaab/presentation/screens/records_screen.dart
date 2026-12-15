@@ -290,7 +290,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     final double income = incomePaise / 100.0;
     final double expense = expensePaise / 100.0;
 
-    final formatted = NumberFormat('#,##0.00', 'en_IN').format(net.abs());
+    final formatted = NumberFormat('#,##,##0.00', 'en_IN').format(net.abs());
     final parts = formatted.split('.');
     final whole = parts[0];
     final decimals = parts.length > 1 ? '.${parts[1]}' : '.00';
@@ -363,9 +363,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           const SizedBox(height: 10),
           Row(
             children: [
-              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##0.00', 'en_IN').format(income)}'),
+              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##,##0.00', 'en_IN').format(income)}'),
               const SizedBox(width: 20),
-              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##0.00', 'en_IN').format(expense)}'),
+              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##,##0.00', 'en_IN').format(expense)}'),
             ],
           ),
         ],
@@ -474,8 +474,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           }
           final dayNetAbs = dayNetPaise.abs() / 100.0;
           final dayNetFormatted = (dayNetPaise % 100 == 0)
-              ? NumberFormat('#,##0', 'en_IN').format(dayNetAbs)
-              : NumberFormat('#,##0.00', 'en_IN').format(dayNetAbs);
+              ? NumberFormat('#,##,##0', 'en_IN').format(dayNetAbs)
+              : NumberFormat('#,##,##0.00', 'en_IN').format(dayNetAbs);
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
@@ -611,7 +611,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             ),
             const SizedBox(width: 8),
             Text(
-              '$prefix${record.amountInRupees.toStringAsFixed(2)}',
+              '$prefix${NumberFormat('#,##,##0.00', 'en_IN').format(record.amountInRupees)}',
               style: GoogleFonts.plusJakartaSans(
                 color: isDebit ? p.textPrimary : p.income,
                 fontWeight: FontWeight.w600,
@@ -649,7 +649,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
               ),
               const SizedBox(height: 6),
               Text(
-                '₹${record.amountInRupees.toStringAsFixed(2)} · ${DateFormat('dd MMM yyyy, h:mm a').format(record.date)}',
+                '₹${NumberFormat('#,##,##0.00', 'en_IN').format(record.amountInRupees)} · ${DateFormat('dd MMM yyyy, h:mm a').format(record.date)}',
                 style: GoogleFonts.inter(color: p.textSecondary, fontSize: 13),
               ),
               if (record.rawSms.isNotEmpty) ...[

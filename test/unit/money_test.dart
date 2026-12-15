@@ -9,6 +9,13 @@ void main() {
       expect(Money.format(10050, currency: 'INR'), '₹100.50');
     });
 
+    test('Formats INR amounts using Indian numbering system', () {
+      expect(Money.format(100000, currency: 'INR'), '₹1,000.00');
+      expect(Money.format(10000000, currency: 'INR'), '₹1,00,000.00');
+      expect(Money.format(-46653955, currency: 'INR'), '-₹4,66,539.55');
+      expect(Money.format(1234567890, currency: 'INR'), '₹1,23,45,678.90');
+    });
+
     test('Formats negative minor units correctly', () {
       expect(Money.format(-5000, currency: 'INR'), '-₹50.00');
       expect(Money.format(-75, currency: 'INR'), '-₹0.75');

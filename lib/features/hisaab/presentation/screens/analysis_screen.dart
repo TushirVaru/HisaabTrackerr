@@ -179,7 +179,7 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '₹${NumberFormat('#,##0', 'en_IN').format(totalAmount)}',
+                          '₹${NumberFormat('#,##,##0', 'en_IN').format(totalAmount)}',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
@@ -259,7 +259,7 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
                               ),
                               const SizedBox(width: 14),
                               Text(
-                                '₹${NumberFormat('#,##0', 'en_IN').format(catAmount)}',
+                                '₹${NumberFormat('#,##,##0', 'en_IN').format(catAmount)}',
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,

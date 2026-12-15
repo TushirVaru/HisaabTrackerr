@@ -209,7 +209,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${totalPaise >= 0 ? '' : '-'}₹${NumberFormat('#,##0.00', 'en_IN').format(totalBalance.abs())}',
+                            '${totalPaise >= 0 ? '' : '-'}₹${NumberFormat('#,##,##0.00', 'en_IN').format(totalBalance.abs())}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 34,
                               fontWeight: FontWeight.w700,
@@ -376,7 +376,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${balance >= 0 ? '' : '-'}₹${NumberFormat('#,##0.00', 'en_IN').format(balance.abs())}',
+                  '${balance >= 0 ? '' : '-'}₹${NumberFormat('#,##,##0.00', 'en_IN').format(balance.abs())}',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 19,
                     fontWeight: FontWeight.w700,

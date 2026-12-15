@@ -232,7 +232,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${remaining >= 0 ? '' : '-'}₹${NumberFormat('#,##0', 'en_IN').format(remaining.abs())}',
+                      '${remaining >= 0 ? '' : '-'}₹${NumberFormat('#,##,##0', 'en_IN').format(remaining.abs())}',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 34,
                         fontWeight: FontWeight.w700,
@@ -255,7 +255,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '₹${NumberFormat('#,##0', 'en_IN').format(totalSpent)} spent of ₹${NumberFormat('#,##0', 'en_IN').format(totalBudget)}',
+                      '₹${NumberFormat('#,##,##0', 'en_IN').format(totalSpent)} spent of ₹${NumberFormat('#,##,##0', 'en_IN').format(totalBudget)}',
                       style: GoogleFonts.inter(color: p.textSecondary, fontSize: 12),
                     ),
                   ],

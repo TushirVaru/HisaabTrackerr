@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub.widget
+package com.example.unified_hub.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -363,7 +363,9 @@ open class HisaabWidgetProvider : AppWidgetProvider() {
     }
 
     private fun formatCurrency(amount: Double): String {
-        return "₹${"%,.2f".format(amount)}"
+        val symbols = java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)
+        val df = java.text.DecimalFormat("#,##,##0.00", symbols)
+        return "₹${df.format(amount)}"
     }
 }
 

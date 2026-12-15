@@ -184,7 +184,7 @@ class SqliteRecordRepository implements RecordRepository {
       final rawSms = r.rawSms.replaceAll('"', '""').replaceAll('\n', ' ');
 
       buffer.writeln(
-        '${r.id},"$dateStr","$timeStr","${r.type}",${r.amount},"","","$merchant","${r.status}","$note","$rawSms"',
+        '${r.id},"$dateStr","$timeStr","${r.type}",${r.amountInRupees.toStringAsFixed(2)},"","","$merchant","${r.status}","$note","$rawSms"',
       );
     }
 

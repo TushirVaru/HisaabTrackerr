@@ -23,6 +23,7 @@ class HisaabDatabaseHelper {
       path,
       version: DbConstants.databaseVersion,
       onCreate: _createDB,
+      onUpgrade: _onUpgrade,
       onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         await _createTablesIfNotExist(db);
@@ -32,6 +33,18 @@ class HisaabDatabaseHelper {
         await db.execute('PRAGMA foreign_keys = ON');
       },
     );
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Convert legacy SMS-parsed records stored in rupees by native Kotlin into integer paise.
+      await db.execute('''
+        UPDATE ${DbConstants.tableRecords}
+        SET ${DbConstants.colRecordAmount} = CAST(ROUND(${DbConstants.colRecordAmount} * 100.0) AS INTEGER)
+        WHERE ${DbConstants.colRecordRawSms} NOT IN ('Manual entry', 'Manual transfer')
+          AND ${DbConstants.colRecordRawSms} NOT LIKE 'Imported from %'
+      ''');
+    }
   }
 
   Future<void> _createTablesIfNotExist(Database db) async {

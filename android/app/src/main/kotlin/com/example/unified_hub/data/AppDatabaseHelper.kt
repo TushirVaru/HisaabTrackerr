@@ -43,7 +43,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
 
     companion object {
         const val DATABASE_NAME = "hisaab_tracker.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
 
         // Table Accounts
         const val TABLE_ACCOUNTS = "accounts"
@@ -167,7 +167,17 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Upgrade migration strategy for future versions
+        if (oldVersion < 2) {
+            // Convert legacy SMS-parsed records stored in rupees into integer paise.
+            db.execSQL(
+                """
+                UPDATE $TABLE_RECORDS
+                SET $COL_RECORD_AMOUNT = CAST(ROUND($COL_RECORD_AMOUNT * 100.0) AS INTEGER)
+                WHERE $COL_RECORD_RAW_SMS NOT IN ('Manual entry', 'Manual transfer')
+                  AND $COL_RECORD_RAW_SMS NOT LIKE 'Imported from %'
+                """.trimIndent()
+            )
+        }
     }
 
     private fun seedDefaultCategories(db: SQLiteDatabase) {
@@ -261,8 +271,9 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
 
         val status = if (parsed.isParsedSuccessfully) "pending" else "unparsed"
 
+        val amountPaise = kotlin.math.round(parsed.amount * 100.0).toLong()
         val values = ContentValues().apply {
-            put(COL_RECORD_AMOUNT, parsed.amount)
+            put(COL_RECORD_AMOUNT, amountPaise)
             put(COL_RECORD_TYPE, parsed.type)
             if (suggestedCategoryId != null) {
                 put(COL_RECORD_CATEGORY_ID, suggestedCategoryId)
@@ -320,10 +331,11 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
 
         // 2. Amount and timestamp proximity check (within 2 minutes)
         if (amount > 0.0) {
+            val amountPaise = kotlin.math.round(amount * 100.0).toLong()
             val twoMin = 2 * 60 * 1000L
             val cursor2 = db.rawQuery(
-                "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE ABS($COL_RECORD_AMOUNT - ?) < 0.001 AND ABS($COL_RECORD_DATETIME - ?) < ? LIMIT 1",
-                arrayOf(amount.toString(), timestamp.toString(), twoMin.toString())
+                "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE ABS($COL_RECORD_AMOUNT - ?) <= 1 AND ABS($COL_RECORD_DATETIME - ?) < ? LIMIT 1",
+                arrayOf(amountPaise.toString(), timestamp.toString(), twoMin.toString())
             )
             cursor2.use {
                 if (it.moveToFirst()) return true
@@ -535,7 +547,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
                 list.add(
                     StatementRecord(
                         id = it.getLong(0),
-                        amount = it.getDouble(1),
+                        amount = it.getLong(1) / 100.0,
                         type = it.getString(2),
                         categoryName = it.getString(3),
                         accountName = it.getString(4),
@@ -562,7 +574,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
         val accCursor = db.rawQuery("SELECT SUM($COL_ACCOUNT_OPENING_BALANCE) FROM $TABLE_ACCOUNTS", null)
         accCursor.use {
             if (it.moveToFirst() && !it.isNull(0)) {
-                openingTotal = it.getDouble(0)
+                openingTotal = it.getLong(0) / 100.0
             }
         }
 
@@ -572,7 +584,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
         recCursor.use {
             while (it.moveToNext()) {
                 val type = it.getString(0) ?: ""
-                val sum = it.getDouble(1)
+                val sum = it.getLong(1) / 100.0
                 if (type.equals("credit", ignoreCase = true)) {
                     totalCredit = sum
                 } else if (type.equals("debit", ignoreCase = true)) {
@@ -603,7 +615,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
             while (it.moveToNext()) {
                 todayCount++
                 val type = it.getString(0) ?: ""
-                val amt = it.getDouble(1)
+                val amt = it.getLong(1) / 100.0
                 if (type.equals("debit", ignoreCase = true)) {
                     todayExpense += amt
                 } else if (type.equals("credit", ignoreCase = true)) {
@@ -630,7 +642,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
         monthCursor.use {
             while (it.moveToNext()) {
                 val type = it.getString(0) ?: ""
-                val sum = it.getDouble(1)
+                val sum = it.getLong(1) / 100.0
                 if (type.equals("debit", ignoreCase = true)) {
                     monthExpense = sum
                 } else if (type.equals("credit", ignoreCase = true)) {
@@ -658,7 +670,7 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
                 recentList.add(
                     StatementRecord(
                         id = it.getLong(0),
-                        amount = it.getDouble(1),
+                        amount = it.getLong(1) / 100.0,
                         type = it.getString(2),
                         categoryName = it.getString(3),
                         accountName = it.getString(4),
