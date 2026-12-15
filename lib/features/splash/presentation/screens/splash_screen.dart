@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/widgets/app_logo.dart';
 
-/// Editorial, human-crafted Splash Screen with staggered motion and architectural hairlines.
+/// Animated launch splash screen with staggered monogram and wordmark reveal.
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onCompleted;
   final Duration duration;
