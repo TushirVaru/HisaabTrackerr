@@ -8,6 +8,7 @@ import 'package:unified_app/core/widgets/loading_view.dart';
 import 'package:unified_app/features/party/domain/party_logic.dart';
 import '../controllers/party_controller.dart';
 
+/// Screen displaying the active Party agreement rules and contribution terms.
 class PartyRulesScreen extends ConsumerWidget {
   const PartyRulesScreen({super.key});
 
