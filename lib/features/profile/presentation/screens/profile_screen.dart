@@ -9,7 +9,7 @@ import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/theme/theme_provider.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 
-/// App-level profile, appearance, and settings screen.
+/// App-level user profile, theme, and diagnostics settings screen.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
