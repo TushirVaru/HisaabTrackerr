@@ -7,6 +7,7 @@ import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 import '../widgets/split_dialogs.dart';
 
+/// Friends balance summary tab inside the Split module.
 class FriendsTabScreen extends ConsumerStatefulWidget {
   const FriendsTabScreen({super.key});
 
