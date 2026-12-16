@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub.ui
+package com.example.unified_hub.ui
 
 import android.app.Activity
 import android.graphics.Color
@@ -45,6 +45,8 @@ class OverlayDialogActivity : Activity() {
         val type = intent.getStringExtra("type") ?: "debit"
         val merchant = intent.getStringExtra("merchant")
         val accountName = intent.getStringExtra("account_name") ?: "Account"
+        val senderId = intent.getStringExtra("sender_id") ?: ""
+        val rawSms = intent.getStringExtra("raw_sms") ?: ""
 
         if (recordId == -1L) {
             finish()
@@ -177,7 +179,10 @@ class OverlayDialogActivity : Activity() {
             finish()
         }
         btnCloseHeader.setOnClickListener(dismissAction)
-        btnDismiss.setOnClickListener(dismissAction)
+        btnDismiss.setOnClickListener {
+            com.example.unified_hub.parser.SmsSemanticLearner.recordFalsePositive(this, senderId, rawSms)
+            dismissAction.onClick(it)
+        }
         overlayRoot.setOnClickListener { dismissAction.onClick(it) }
         overlayCard.setOnClickListener { /* Consume click */ }
 
@@ -186,6 +191,7 @@ class OverlayDialogActivity : Activity() {
             val note = etNote.text?.toString()?.trim()
 
             dbHelper.finalizeRecord(recordId, chosenCatId, note, merchant)
+            com.example.unified_hub.parser.SmsSemanticLearner.recordConfirmed(this, senderId, rawSms)
             NotificationHelper.cancelNotification(this, recordId)
             Log.d(TAG, "Record $recordId finalized via Activity with categoryId $chosenCatId")
             finish()
