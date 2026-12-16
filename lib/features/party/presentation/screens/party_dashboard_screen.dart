@@ -25,6 +25,10 @@ class PartyDashboardScreen extends ConsumerStatefulWidget {
 class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
   void _showCreateIPODialog(BuildContext context) {
     final p = context.palette;
+    final rules = ref.read(partyRulesProvider).value;
+    final mainboardLabel = rules != null
+        ? 'Mainboard (${Money.format(rules.mainboardAmount, compactZeroCents: true)} fixed)'
+        : 'Mainboard (fixed)';
     final nameController = TextEditingController();
     String type = 'mainboard';
     final DateTime selectedDate = DateTime.now().add(const Duration(days: 3));
@@ -47,9 +51,9 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
               DropdownButtonFormField<String>(
                 value: type,
                 decoration: const InputDecoration(labelText: 'IPO type'),
-                items: const [
-                  DropdownMenuItem(value: 'mainboard', child: Text('Mainboard (₹50 fixed)')),
-                  DropdownMenuItem(value: 'sme', child: Text('SME (profit based)')),
+                items: [
+                  DropdownMenuItem(value: 'mainboard', child: Text(mainboardLabel)),
+                  const DropdownMenuItem(value: 'sme', child: Text('SME (profit based)')),
                 ],
                 onChanged: (val) {
                   if (val != null) setDialogState(() => type = val);
@@ -81,13 +85,17 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
 
   void _showDeclareSpecialPartyDialog(BuildContext context) {
     final p = context.palette;
+    final rules = ref.read(partyRulesProvider).value;
+    final limitLabel = rules != null
+        ? Money.format(rules.specialPartyAmount, compactZeroCents: true)
+        : 'configured limit';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: p.surface,
         title: Text('Declare special party', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
         content: Text(
-          'Each member may declare one special party per calendar year (₹200 limit). Declare yours for this year?',
+          'Each member may declare one special party per calendar year ($limitLabel). Declare yours for this year?',
           style: GoogleFonts.inter(color: p.textSecondary),
         ),
         actions: [
@@ -111,6 +119,8 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
     final p = context.palette;
     final authState = ref.watch(authControllerProvider);
     final currentUserId = authState.userId ?? '';
+    final myPartyIds = ref.watch(currentPartyIdentityProvider).value ??
+        {if (currentUserId.isNotEmpty) currentUserId};
     final obligationsAsync = ref.watch(partyObligationsProvider);
     final iposAsync = ref.watch(partyIPOsProvider);
 
@@ -166,8 +176,8 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
             // Elevated split balance container (same placement, richer polish)
             obligationsAsync.when(
               data: (obs) {
-                final owedByMe = obs.where((o) => o.fromUserId == currentUserId && !o.isSettled).toList();
-                final owedToMe = obs.where((o) => o.toUserId == currentUserId && !o.isSettled).toList();
+                final owedByMe = obs.where((o) => myPartyIds.contains(o.fromUserId) && !o.isSettled).toList();
+                final owedToMe = obs.where((o) => myPartyIds.contains(o.toUserId) && !o.isSettled).toList();
                 final myOwedPaise = owedByMe.fold<int>(0, (sum, o) => sum + o.amount);
                 final toMePaise = owedToMe.fold<int>(0, (sum, o) => sum + o.amount);
 
@@ -254,6 +264,145 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
               error: (err, _) => ErrorView(message: err.toString()),
             ),
             const SizedBox(height: 16),
+
+            // Who Owes Whom Dashboard (Aggregated pair list)
+            obligationsAsync.when(
+              data: (obs) {
+                final pendingObs = obs.where((o) => !o.isSettled).toList();
+                final Map<String, ({String from, String to, int amount, int count})> pairTotals = {};
+                for (final o in pendingObs) {
+                  final fromLabel = (o.fromName?.trim().isNotEmpty == true)
+                      ? o.fromName!.trim()
+                      : (o.fromUserId.isNotEmpty ? o.fromUserId : 'Member');
+                  final toLabel = (o.toName?.trim().isNotEmpty == true)
+                      ? o.toName!.trim()
+                      : (o.toUserId.isNotEmpty ? o.toUserId : 'Group');
+                  final key = '$fromLabel->$toLabel';
+                  final prev = pairTotals[key];
+                  pairTotals[key] = (
+                    from: fromLabel,
+                    to: toLabel,
+                    amount: (prev?.amount ?? 0) + o.amount,
+                    count: (prev?.count ?? 0) + 1,
+                  );
+                }
+                final pairs = pairTotals.values.toList()
+                  ..sort((a, b) => b.amount.compareTo(a.amount));
+
+                return Container(
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'WHO OWES WHOM',
+                              style: GoogleFonts.inter(
+                                color: p.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                            Text(
+                              '${pendingObs.length} pending',
+                              style: GoogleFonts.inter(color: p.textMuted, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: p.border),
+                      if (pairs.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'All settled up! No pending party obligations.',
+                            style: GoogleFonts.inter(color: p.textMuted, fontSize: 13),
+                          ),
+                        )
+                      else
+                        for (int i = 0; i < pairs.length; i++) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 15,
+                                  backgroundColor: p.surfaceElevated,
+                                  child: Text(
+                                    pairs[i].from.isNotEmpty ? pairs[i].from[0].toUpperCase() : 'M',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      color: p.expense,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      RichText(
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        text: TextSpan(
+                                          style: GoogleFonts.inter(color: p.textPrimary, fontSize: 13.5),
+                                          children: [
+                                            TextSpan(
+                                              text: pairs[i].from,
+                                              style: const TextStyle(fontWeight: FontWeight.w600),
+                                            ),
+                                            TextSpan(
+                                              text: ' owes ',
+                                              style: TextStyle(color: p.textSecondary),
+                                            ),
+                                            TextSpan(
+                                              text: pairs[i].to,
+                                              style: const TextStyle(fontWeight: FontWeight.w600),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Text(
+                                        '${pairs[i].count} ${pairs[i].count == 1 ? 'party' : 'parties'}',
+                                        style: GoogleFonts.inter(color: p.textMuted, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  Money.format(pairs[i].amount),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: p.accent,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14.5,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (i < pairs.length - 1)
+                            Divider(height: 1, indent: 48, endIndent: 14, color: p.border),
+                        ],
+                    ],
+                  ),
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -311,8 +460,8 @@ class _PartyDashboardScreenState extends ConsumerState<PartyDashboardScreen> {
                       for (int i = 0; i < pending.length; i++) ...[
                         Builder(builder: (context) {
                           final o = pending[i];
-                          final isGiver = o.fromUserId == currentUserId;
-                          final isReceiver = o.toUserId == currentUserId;
+                          final isGiver = myPartyIds.contains(o.fromUserId);
+                          final isReceiver = myPartyIds.contains(o.toUserId);
                           final kindColor = o.kind == 'ipo'
                               ? p.partyIpo
                               : o.kind == 'birthday'
