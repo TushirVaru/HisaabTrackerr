@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
+import 'app_logger.dart';
 
 /// Service for dispatching transactional email notifications via Supabase.
 class EmailNotificationService {
@@ -19,6 +20,8 @@ class EmailNotificationService {
 
   bool _lastDispatchDeliveredExternally = false;
   bool get lastDispatchDeliveredExternally => _lastDispatchDeliveredExternally;
+  String? _lastError;
+  String? get lastError => _lastError;
 
   /// Sends a friend request email with Accept / Decline deep links in the background.
   Future<bool> sendFriendAddedEmail({
@@ -30,13 +33,23 @@ class EmailNotificationService {
     final cleanEmail = toEmail.trim();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
 
-    final subject = '$senderName sent you a friend request on HisaabTrackerr';
-    final acceptLink = requestId != null && requestId.isNotEmpty
-        ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=accept'
-        : 'hisaabtrackerr://split';
-    final rejectLink = requestId != null && requestId.isNotEmpty
-        ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=reject'
-        : 'hisaabtrackerr://split';
+    final shortRef = (requestId != null && requestId.length >= 6)
+        ? requestId.substring(0, 6).toUpperCase()
+        : DateTime.now().millisecondsSinceEpoch.toString().substring(7);
+    final subject = '$senderName sent you a friend request on HisaabTrackerr [#$shortRef]';
+    final backendBase = Env.backendUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final hasRequestId = requestId != null && requestId.isNotEmpty;
+    final useHttpsAction = hasRequestId && backendBase.startsWith('http');
+    final acceptLink = useHttpsAction
+        ? '$backendBase/functions/v1/friend-request-action?id=$requestId&action=accept'
+        : (hasRequestId
+            ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=accept'
+            : 'hisaabtrackerr://split');
+    final rejectLink = useHttpsAction
+        ? '$backendBase/functions/v1/friend-request-action?id=$requestId&action=reject'
+        : (hasRequestId
+            ? 'hisaabtrackerr://split/friend-request?id=$requestId&action=reject'
+            : 'hisaabtrackerr://split');
 
     final bodyText = '''
 Hi $friendName,
@@ -51,6 +64,7 @@ $rejectLink
 
 Or open HisaabTrackerr -> Split -> Friends to accept or decline in-app.
 
+Request Ref: #$shortRef
 Best regards,
 HisaabTrackerr Team
 ''';
@@ -66,25 +80,27 @@ HisaabTrackerr Team
     .brand { color: #00F5D4; font-size: 20px; font-weight: 800; letter-spacing: 1px; margin-bottom: 20px; }
     .title { color: #F8FAFC; font-size: 18px; font-weight: 700; margin-bottom: 12px; }
     .text { color: #94A3B8; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
-    .btn-accept { display: inline-block; background-color: #10B981; color: #0B0E14; font-weight: 700; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-size: 14px; margin: 6px; }
-    .btn-decline { display: inline-block; background-color: #1E293B; color: #F87171; border: 1px solid #EF4444; font-weight: 700; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-size: 14px; margin: 6px; }
     .footer { font-size: 11px; color: #64748B; margin-top: 24px; text-align: center; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="brand">HISAABTRACKERR</div>
-    <div class="title">New Friend Request</div>
+    <div class="title">New Friend Request (#$shortRef)</div>
     <div class="text">
       Hi <strong>$friendName</strong>,<br><br>
       <strong>$senderName</strong> sent you a friend request on HisaabTrackerr. Accept to start splitting bills and tracking shared expenses together.
     </div>
-    <div style="text-align: center;">
-      <a href="$acceptLink" class="btn-accept">Accept Request</a>
-      <a href="$rejectLink" class="btn-decline">Decline</a>
-    </div>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 16px 0;">
+      <tr>
+        <td align="center">
+          <a href="$acceptLink" style="display:inline-block;background-color:#10B981;color:#0B0E14;font-weight:700;padding:12px 22px;border-radius:8px;text-decoration:none;font-size:14px;margin:6px;">Accept Request</a>
+          <a href="$rejectLink" style="display:inline-block;background-color:#1E293B;color:#F87171;border:1px solid #EF4444;font-weight:700;padding:12px 22px;border-radius:8px;text-decoration:none;font-size:14px;margin:6px;">Decline</a>
+        </td>
+      </tr>
+    </table>
     <div class="footer">
-      Sent automatically via HisaabTrackerr. Ignore or tap Decline if you were not expecting this request.
+      Request #$shortRef · Sent via HisaabTrackerr. Ignore or tap Decline if you were not expecting this request.
     </div>
   </div>
 </body>
@@ -101,11 +117,13 @@ HisaabTrackerr Team
     );
   }
 
-  /// Sends a group invitation email in the background without opening the user's mail app
+  /// Sends a group invitation email with Accept, Download App, and Decline links in the background.
   Future<bool> sendInviteEmail({
     required String toEmail,
     required String groupName,
     required String inviteCode,
+    String? groupId,
+    String? inviterId,
     String? friendName,
     String? senderName,
   }) async {
@@ -114,9 +132,30 @@ HisaabTrackerr Team
 
     final fromDisplay = senderName?.trim().isNotEmpty == true ? senderName!.trim() : 'Your friend';
     final greeting = friendName?.trim().isNotEmpty == true ? 'Hi ${friendName!.trim()},' : 'Hi,';
-    final subject = '$fromDisplay invited you to join "$groupName" on HisaabTrackerr';
+    final shortRef = inviteCode.trim().isNotEmpty
+        ? inviteCode.trim().toUpperCase()
+        : DateTime.now().millisecondsSinceEpoch.toString().substring(7);
+    final subject = '$fromDisplay invited you to join "$groupName" on HisaabTrackerr [#$shortRef]';
 
-    final inviteLink = 'hisaabtrackerr://split/join?code=$inviteCode';
+    final backendBase = Env.backendUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final useHttpsAction = backendBase.startsWith('http');
+    final qp = StringBuffer('code=${Uri.encodeComponent(inviteCode)}');
+    if (groupId != null && groupId.isNotEmpty) qp.write('&group_id=${Uri.encodeComponent(groupId)}');
+    if (inviterId != null && inviterId.isNotEmpty) qp.write('&inviter_id=${Uri.encodeComponent(inviterId)}');
+    qp.write('&email=${Uri.encodeComponent(cleanEmail)}');
+    if (friendName != null && friendName.trim().isNotEmpty) {
+      qp.write('&name=${Uri.encodeComponent(friendName.trim())}');
+    }
+
+    final acceptLink = useHttpsAction
+        ? '$backendBase/functions/v1/group-invite-action?${qp.toString()}&action=accept'
+        : 'hisaabtrackerr://split/join?code=$inviteCode';
+    final downloadLink = useHttpsAction
+        ? '$backendBase/functions/v1/group-invite-action?${qp.toString()}&action=accept&download=1'
+        : 'https://github.com/TushirVaru/HisaabTrackerr/releases/latest';
+    final declineLink = useHttpsAction
+        ? '$backendBase/functions/v1/group-invite-action?${qp.toString()}&action=decline'
+        : 'hisaabtrackerr://split';
 
     final bodyText = '''
 $greeting
@@ -124,9 +163,15 @@ $greeting
 $fromDisplay has invited you to join the group "$groupName" on HisaabTrackerr to track shared expenses and settle balances.
 
 Group Invite Code: $inviteCode
-Direct Join Link: $inviteLink
 
-Open the HisaabTrackerr app to join and start splitting expenses effortlessly.
+Accept & Join Group:
+$acceptLink
+
+Don't have the app? Download HisaabTrackerr here:
+$downloadLink
+
+Decline Invitation:
+$declineLink
 
 Best regards,
 HisaabTrackerr Team
@@ -143,17 +188,16 @@ HisaabTrackerr Team
     .brand { color: #00F5D4; font-size: 20px; font-weight: 800; letter-spacing: 1px; margin-bottom: 20px; }
     .title { color: #F8FAFC; font-size: 18px; font-weight: 700; margin-bottom: 12px; }
     .text { color: #94A3B8; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
-    .code-box { background: #0B0E14; border: 1px solid #00F5D4; border-radius: 8px; padding: 16px; text-align: center; margin: 24px 0; }
+    .code-box { background: #0B0E14; border: 1px solid #00F5D4; border-radius: 8px; padding: 16px; text-align: center; margin: 20px 0; }
     .code-label { font-size: 11px; color: #94A3B8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
     .code { font-size: 24px; font-weight: 800; color: #00F5D4; letter-spacing: 3px; font-family: monospace; }
-    .btn { display: inline-block; background-color: #00F5D4; color: #0B0E14; font-weight: 700; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; margin-top: 10px; }
     .footer { font-size: 11px; color: #64748B; margin-top: 24px; text-align: center; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="brand">HISAABTRACKERR</div>
-    <div class="title">You've been invited to join "$groupName"</div>
+    <div class="title">You've been invited to join "$groupName" (#$shortRef)</div>
     <div class="text">
       $greeting<br><br>
       <strong>$fromDisplay</strong> has invited you to join their expense group <strong>"$groupName"</strong> on HisaabTrackerr.
@@ -162,11 +206,21 @@ HisaabTrackerr Team
       <div class="code-label">Group Invite Code</div>
       <div class="code">$inviteCode</div>
     </div>
-    <div style="text-align: center;">
-      <a href="$inviteLink" class="btn">Open App to Join Group</a>
-    </div>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 16px 0;">
+      <tr>
+        <td align="center">
+          <a href="$acceptLink" style="display:inline-block;background-color:#10B981;color:#0B0E14;font-weight:700;padding:12px 22px;border-radius:8px;text-decoration:none;font-size:14px;margin:6px;">Accept & Join</a>
+          <a href="$declineLink" style="display:inline-block;background-color:#1E293B;color:#F87171;border:1px solid #EF4444;font-weight:700;padding:12px 22px;border-radius:8px;text-decoration:none;font-size:14px;margin:6px;">Decline</a>
+        </td>
+      </tr>
+      <tr>
+        <td align="center" style="padding-top: 8px;">
+          <a href="$downloadLink" style="color:#00F5D4;font-size:13px;text-decoration:underline;">Don't have HisaabTrackerr installed? Download the app</a>
+        </td>
+      </tr>
+    </table>
     <div class="footer">
-      Sent automatically via HisaabTrackerr. No action needed if you were not expecting this invite.
+      Invite #$shortRef · Sent via HisaabTrackerr. Ignore or tap Decline if you were not expecting this invite.
     </div>
   </div>
 </body>
@@ -315,6 +369,67 @@ HisaabTrackerr Team
     );
   }
 
+  /// Sends a Party module update email in the background (IPO, Birthday Vote, Claim, Approval, Special Party).
+  Future<bool> sendPartyEventEmail({
+    required String toEmail,
+    required String title,
+    required String summary,
+    String? recipientName,
+    String eventType = 'party_update',
+  }) async {
+    final cleanEmail = toEmail.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+
+    final greeting = recipientName?.trim().isNotEmpty == true ? 'Hi ${recipientName!.trim()},' : 'Hi,';
+    final subject = 'HisaabTrackerr Party: $title';
+
+    final bodyText = '''
+$greeting
+
+$title
+$summary
+
+Open HisaabTrackerr -> Party to view details or take action.
+
+Best regards,
+HisaabTrackerr Team
+''';
+
+    final bodyHtml = '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #0B0E14; color: #E2E8F0; margin: 0; padding: 24px; }
+    .card { background-color: #151A23; border: 1px solid #1E293B; border-radius: 12px; max-width: 520px; margin: 0 auto; padding: 28px; }
+    .brand { color: #00F5D4; font-size: 18px; font-weight: 800; margin-bottom: 16px; }
+    .title { color: #F8FAFC; font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+    .detail { color: #94A3B8; font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+    .footer { font-size: 11px; color: #64748B; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">HISAABTRACKERR • PARTY</div>
+    <div class="title">$title</div>
+    <div class="detail">$greeting<br><br>$summary</div>
+    <div class="footer">Open HisaabTrackerr -> Party to view or respond.</div>
+  </div>
+</body>
+</html>
+''';
+
+    return _dispatchEmail(
+      toEmail: cleanEmail,
+      recipientName: recipientName,
+      subject: subject,
+      bodyText: bodyText,
+      bodyHtml: bodyHtml,
+      eventType: eventType,
+    );
+  }
+
   /// Internal dispatcher: records in Supabase `split_email_queue` and sends via REST API if configured
   Future<bool> _dispatchEmail({
     required String toEmail,
@@ -347,6 +462,7 @@ HisaabTrackerr Team
 
     // 2. If an external API key (e.g. Resend, Brevo, SendGrid) or Webhook is configured, dispatch HTTP POST
     _lastDispatchDeliveredExternally = false;
+    _lastError = null;
     final apiKey = Env.emailApiKey.trim();
     final apiUrl = Env.emailApiUrl.trim();
 
@@ -398,13 +514,57 @@ HisaabTrackerr Team
 
         request.add(utf8.encode(jsonEncode(payload)));
         final response = await request.close();
-        debugPrint('[EmailService] External email API status code: ${response.statusCode}');
+        final respBody = await response.transform(utf8.decoder).join();
         final ok = response.statusCode >= 200 && response.statusCode < 300;
+        if (!ok) {
+          _lastError = 'HTTP ${response.statusCode}: $respBody';
+          debugPrint('[EmailService] External email API error (${response.statusCode}): $respBody');
+        } else {
+          debugPrint('[EmailService] External email API status code: ${response.statusCode}');
+        }
+        AppLogger.instance.log('EMAIL', 'External API dispatch', details: {
+          'to': toEmail,
+          'event': eventType,
+          'status': response.statusCode,
+          if (!ok) 'body': respBody,
+        });
         _lastDispatchDeliveredExternally = ok;
         return ok;
       } catch (e) {
         debugPrint('[EmailService] Warning: Direct API dispatch error: $e');
+        AppLogger.instance.log('EMAIL', 'Direct API dispatch failed', details: {'error': e.toString()});
         return false;
+      }
+    }
+
+    // 3. No EMAIL_API_KEY / EMAIL_API_URL configured in .env -> try Supabase Edge Function `send-email` in background
+    if (client != null) {
+      try {
+        final fnRes = await client.functions.invoke(
+          'send-email',
+          body: {
+            'to': toEmail,
+            'recipientName': recipientName,
+            'subject': subject,
+            'text': bodyText,
+            'html': bodyHtml,
+            'eventType': eventType,
+          },
+        );
+        final ok = fnRes.status >= 200 && fnRes.status < 300;
+        _lastDispatchDeliveredExternally = ok;
+        AppLogger.instance.log('EMAIL', 'Supabase edge function dispatch', details: {
+          'to': toEmail,
+          'event': eventType,
+          'status': fnRes.status,
+        });
+        return ok;
+      } catch (e) {
+        debugPrint('[EmailService] Edge function send-email unavailable: $e');
+        AppLogger.instance.log('EMAIL', 'Queued in Supabase split_email_queue (no EMAIL_API_KEY / edge function)', details: {
+          'to': toEmail,
+          'event': eventType,
+        });
       }
     }
 
