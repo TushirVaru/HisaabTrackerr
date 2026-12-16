@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub.receiver
+package com.example.unified_hub.receiver
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.example.unified_hub.data.AppDatabaseHelper
 import com.example.unified_hub.parser.RuleRepository
 import com.example.unified_hub.parser.SmsParser
+import com.example.unified_hub.parser.SmsSemanticLearner
 import com.example.unified_hub.ui.OverlayService
 import com.example.unified_hub.notification.NotificationHelper
 
@@ -18,6 +19,8 @@ class SmsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "HisaabSmsReceiver"
+        private val recentSmsTimestamps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private const val BROADCAST_DEDUP_WINDOW_MS = 30_000L
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -48,28 +51,53 @@ class SmsReceiver : BroadcastReceiver() {
                 timestamp = System.currentTimeMillis()
             }
 
-            val fullBody = bodyBuilder.toString()
+            val fullBody = bodyBuilder.toString().trim()
             Log.d(TAG, "Incoming SMS from $senderId: $fullBody")
 
-            // Filter out non-transactional SMS (OTP, promo, or messages without debit/credit keywords)
+            // 0. In-memory broadcast deduplication (prevents dual-SIM / carrier double popups within 30s)
+            val dedupKey = "${senderId.uppercase()}::${fullBody.hashCode()}"
+            val nowMs = System.currentTimeMillis()
+            val prevMs = recentSmsTimestamps.put(dedupKey, nowMs)
+            if (prevMs != null && (nowMs - prevMs) < BROADCAST_DEDUP_WINDOW_MS) {
+                Log.d(TAG, "Duplicate broadcast suppressed within 30s for $senderId")
+                return
+            }
+
+            // 1. Stage 1: Read full SMS text -> Semantic intent + Self-Learned filter
+            val semantic = SmsSemanticLearner.analyze(context, senderId, fullBody)
+            if (!semantic.isRealTransaction) {
+                Log.d(TAG, "Semantic filter ignored SMS from $senderId: ${semantic.rejectReason}")
+                return
+            }
+
+            // 2. Filter out non-transactional SMS (OTP, promo, or messages without debit/credit keywords)
             if (!SmsParser.isPotentialTransaction(senderId, fullBody)) {
                 Log.d(TAG, "Ignored non-transactional/OTP message from $senderId")
                 return
             }
 
-            // Parse transaction details
+            // 3. Parse transaction details & extract meaning summary
             val parsed = SmsParser.parse(senderId, fullBody, timestamp)
-            Log.d(TAG, "Parsed Transaction: Amount=${parsed.amount}, Type=${parsed.type}, Account=${parsed.accountLast4}, Merchant=${parsed.merchant}, Success=${parsed.isParsedSuccessfully}")
-
-            // Save record immediately in SQLite (status = 'pending' or 'unparsed')
-            val dbHelper = AppDatabaseHelper.getInstance(context)
-            val recordId = dbHelper.saveSmsTransaction(parsed, senderId)
-            Log.d(TAG, "Transaction saved with recordId=$recordId, status=${if (parsed.isParsedSuccessfully) "pending" else "unparsed"}")
-
-            // Step 2: Trigger Native Overlay or Notification Fallback
-            if (parsed.isParsedSuccessfully || parsed.amount > 0.0) {
-                tryTriggerOverlayOrNotification(context, recordId, parsed)
+            if (!parsed.isParsedSuccessfully || parsed.amount <= 0.0) {
+                Log.d(TAG, "Ignored unparsed or zero-amount SMS from $senderId")
+                return
             }
+            val summary = SmsSemanticLearner.buildSummary(parsed)
+            Log.d(TAG, "Parsed Summary: $summary (confidence=${semantic.confidenceScore})")
+
+            // 4. DB Deduplication BEFORE saving or showing popup
+            val dbHelper = AppDatabaseHelper.getInstance(context)
+            if (dbHelper.recordExists(fullBody, parsed.amount, timestamp, parsed.type, parsed.refNumber)) {
+                Log.d(TAG, "Duplicate transaction already exists in DB; skipping save & popup.")
+                return
+            }
+
+            // 5. Save record immediately in SQLite (status = 'pending')
+            val recordId = dbHelper.saveSmsTransaction(parsed, senderId)
+            Log.d(TAG, "Transaction saved with recordId=$recordId, summary=$summary")
+
+            // 6. Trigger Native Overlay or Notification Fallback
+            tryTriggerOverlayOrNotification(context, recordId, parsed, senderId, fullBody)
 
         } catch (e: Exception) {
             Log.e(TAG, "Error handling incoming SMS", e)
@@ -79,7 +107,9 @@ class SmsReceiver : BroadcastReceiver() {
     private fun tryTriggerOverlayOrNotification(
         context: Context,
         recordId: Long,
-        parsed: com.example.unified_hub.parser.ParsedTransaction
+        parsed: com.example.unified_hub.parser.ParsedTransaction,
+        senderId: String,
+        rawSms: String
     ) {
         val accountName = parsed.bankName ?: "Account"
 
@@ -98,6 +128,8 @@ class SmsReceiver : BroadcastReceiver() {
                     putExtra("type", parsed.type)
                     putExtra("merchant", parsed.merchant)
                     putExtra("account_name", accountName)
+                    putExtra("sender_id", senderId)
+                    putExtra("raw_sms", rawSms)
                 }
                 context.startActivity(activityIntent)
                 Log.d(TAG, "OverlayDialogActivity started directly on top of current screen.")
