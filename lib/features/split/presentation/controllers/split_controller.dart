@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../../../core/services/email_notification_service.dart';
 import '../../../../core/supabase/supabase_client.dart';
 import '../../domain/entities/split_models.dart';
@@ -188,6 +190,14 @@ class SplitController extends Notifier<SplitActionState> {
         } catch (_) {}
       }
 
+      // Mutual friendship mesh: ensure the joining user is friends with the creator and all group members
+      await _ensureGroupMutualFriendships(
+        client,
+        group.id,
+        user.id,
+        inviterId: group.createdBy,
+      );
+
       // Record activity
       try {
         await client.from('split_activity').insert({
@@ -198,14 +208,83 @@ class SplitController extends Notifier<SplitActionState> {
         });
       } catch (_) {}
 
+      AppLogger.instance.log('SPLIT', 'Joined group via invite', details: {
+        'groupId': group.id,
+        'groupName': group.name,
+      });
+
       state = SplitActionState(successMessage: 'Successfully joined ${group.name}!');
       ref.invalidate(splitGroupsProvider);
       ref.invalidate(splitGroupMembersProvider(group.id));
+      ref.invalidate(splitFriendsProvider);
       return group;
     } catch (e) {
       state = SplitActionState(error: e.toString());
       return null;
     }
+  }
+
+  /// Ensures [joiningUserId] is mutually connected in `split_friends` with [inviterId]
+  /// and every existing member of [groupId].
+  Future<void> _ensureGroupMutualFriendships(
+    SupabaseClient client,
+    String groupId,
+    String joiningUserId, {
+    String? inviterId,
+  }) async {
+    try {
+      final membersRes = await client
+          .from('split_group_members')
+          .select('user_id')
+          .eq('group_id', groupId);
+      final peerIds = <String>{};
+      for (final m in (membersRes as List)) {
+        final uid = m['user_id']?.toString() ?? '';
+        if (uid.isNotEmpty && uid != joiningUserId) peerIds.add(uid);
+      }
+      if (inviterId != null && inviterId.isNotEmpty && inviterId != joiningUserId) {
+        peerIds.add(inviterId);
+      }
+      for (final peerId in peerIds) {
+        final existing = await client
+            .from('split_friends')
+            .select('id, status')
+            .or('and(user_id.eq.$joiningUserId,friend_id.eq.$peerId),and(user_id.eq.$peerId,friend_id.eq.$joiningUserId)')
+            .limit(1)
+            .maybeSingle();
+        if (existing != null) {
+          if (existing['status']?.toString() != 'accepted') {
+            await client
+                .from('split_friends')
+                .update({'status': 'accepted'})
+                .eq('id', existing['id']);
+          }
+        } else {
+          String peerName = 'Group Member';
+          String peerEmail = '';
+          try {
+            final prof = await client
+                .from('profiles')
+                .select('display_name, email')
+                .eq('id', peerId)
+                .maybeSingle();
+            if (prof != null) {
+              peerName = (prof['display_name']?.toString().trim().isNotEmpty == true)
+                  ? prof['display_name'].toString().trim()
+                  : 'Group Member';
+              peerEmail = prof['email']?.toString() ?? '';
+            }
+          } catch (_) {}
+          await client.from('split_friends').insert({
+            'user_id': joiningUserId,
+            'friend_id': peerId,
+            'friend_name': peerName,
+            'contact_info': peerEmail,
+            'status': 'accepted',
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<bool> sendGroupInviteEmail({
@@ -219,44 +298,25 @@ class SplitController extends Notifier<SplitActionState> {
     final user = client?.auth.currentUser;
     final senderName = user?.userMetadata?['display_name'] ?? user?.email?.split('@').first ?? 'Your friend';
 
-    // Add placeholder member in group
-    try {
-      if (client != null) {
-        await client.from('split_group_members').insert({
-          'group_id': groupId,
-          'placeholder_name': friendName?.trim().isNotEmpty == true ? friendName!.trim() : email.split('@').first,
-          'invited_email': email.trim(),
-          'role': 'member',
-        });
-        ref.invalidate(splitGroupMembersProvider(groupId));
-      }
-    } catch (_) {}
-
-    // Add friend in split_friends if user is authenticated
-    if (client != null && user != null) {
-      try {
-        await client.from('split_friends').insert({
-          'user_id': user.id,
-          'friend_name': friendName?.trim().isNotEmpty == true ? friendName!.trim() : email.split('@').first,
-          'contact_info': email.trim(),
-          'status': 'pending',
-        });
-        ref.invalidate(splitFriendsProvider);
-      } catch (_) {}
-    }
-
     try {
       await EmailNotificationService.instance.sendInviteEmail(
         toEmail: email,
         groupName: groupName,
         inviteCode: inviteCode,
+        groupId: groupId,
+        inviterId: user?.id,
         friendName: friendName,
         senderName: senderName,
       );
-      state = SplitActionState(successMessage: 'Invite email sent to $email in background');
+      AppLogger.instance.log('SPLIT', 'Sent group invite email', details: {
+        'groupId': groupId,
+        'to': email.trim(),
+        'inviteCode': inviteCode,
+      });
+      state = SplitActionState(successMessage: 'Group invitation sent to $email');
       return true;
     } catch (e) {
-      state = SplitActionState(error: 'Could not send background email: $e');
+      state = SplitActionState(error: 'Could not send invite email: $e');
       return false;
     }
   }
@@ -340,6 +400,7 @@ class SplitController extends Notifier<SplitActionState> {
       }
 
       // 2. Check for existing friendship or pending request
+      String? reactivatedRequestId;
       if (resolvedTargetId != null) {
         final existing = await client
             .from('split_friends')
@@ -353,38 +414,61 @@ class SplitController extends Notifier<SplitActionState> {
             state = const SplitActionState(error: 'Already friends with this user');
             return false;
           }
-          // If they already sent us a request, accept it automatically
-          if (existing['user_id']?.toString() == resolvedTargetId) {
+          if (existingStatus == 'declined' || existingStatus == 'rejected') {
+            await client.from('split_friends').update({
+              'user_id': user.id,
+              'friend_id': resolvedTargetId,
+              'friend_name': (resolvedName != null && resolvedName.isNotEmpty) ? resolvedName : cleanName,
+              'contact_info': cleanContact,
+              'status': 'pending',
+            }).eq('id', existing['id']);
+            reactivatedRequestId = existing['id']?.toString();
+          } else if (existing['user_id']?.toString() == resolvedTargetId) {
+            // If they already sent us a pending request, accept it automatically
             await client.from('split_friends').update({'status': 'accepted'}).eq('id', existing['id']);
             ref.invalidate(splitFriendsProvider);
             state = const SplitActionState(successMessage: 'Friend request accepted!');
             return true;
+          } else {
+            state = const SplitActionState(error: 'Friend request already sent');
+            return false;
           }
-          state = const SplitActionState(error: 'Friend request already sent');
-          return false;
         }
       } else if (cleanContact.isNotEmpty) {
         final existingLocal = await client
             .from('split_friends')
-            .select('id')
+            .select('id, status')
             .eq('user_id', user.id)
             .ilike('contact_info', cleanContact)
             .limit(1)
             .maybeSingle();
         if (existingLocal != null) {
-          state = const SplitActionState(error: 'This contact is already in your friends list');
-          return false;
+          final st = existingLocal['status']?.toString() ?? 'pending';
+          if (st == 'declined' || st == 'rejected') {
+            await client.from('split_friends').update({
+              'friend_name': cleanName,
+              'contact_info': cleanContact,
+              'status': 'pending',
+            }).eq('id', existingLocal['id']);
+            reactivatedRequestId = existingLocal['id']?.toString();
+          } else {
+            state = const SplitActionState(error: 'Friend request already sent to this contact');
+            return false;
+          }
         }
       }
 
-      final inserted = await client.from('split_friends').insert({
-        'user_id': user.id,
-        if (resolvedTargetId != null) 'friend_id': resolvedTargetId,
-        'friend_name': (resolvedName != null && resolvedName.isNotEmpty) ? resolvedName : cleanName,
-        'contact_info': cleanContact,
-        'status': 'pending',
-      }).select('id').single();
-      final requestId = inserted['id']?.toString();
+      String? requestId = reactivatedRequestId;
+      if (requestId == null) {
+        final inserted = await client.from('split_friends').insert({
+          'user_id': user.id,
+          if (resolvedTargetId != null) 'friend_id': resolvedTargetId,
+          'friend_name': (resolvedName != null && resolvedName.isNotEmpty) ? resolvedName : cleanName,
+          'contact_info': cleanContact,
+          'status': 'pending',
+        }).select('id').single();
+        requestId = inserted['id']?.toString();
+      }
       ref.invalidate(splitFriendsProvider);
 
       // Best-effort in-app notification for registered recipient
@@ -416,7 +500,7 @@ class SplitController extends Notifier<SplitActionState> {
         successMessage: resolvedEmail != null && resolvedEmail.contains('@')
             ? (emailDeliveredExternally
                 ? 'Friend request email sent to $resolvedEmail! Waiting for acceptance.'
-                : 'Friend request saved as Pending & queued in Supabase (configure EMAIL_API_KEY in .env to send live emails).')
+                : 'Friend request saved as Pending & queued in Supabase (add EMAIL_API_KEY to .env for live background delivery).')
             : 'Friend request sent and awaiting acceptance.',
       );
       return true;
@@ -445,6 +529,15 @@ class SplitController extends Notifier<SplitActionState> {
           'invited_email': email?.trim(),
           'role': 'member',
         });
+        if (friendId != null && friendId.isNotEmpty) {
+          await _ensureGroupMutualFriendships(
+            client,
+            groupId,
+            friendId,
+            inviterId: user?.id,
+          );
+          ref.invalidate(splitFriendsProvider);
+        }
         ref.invalidate(splitGroupMembersProvider(groupId));
 
         // Send group addition email in background if email is present
@@ -761,18 +854,31 @@ class SplitController extends Notifier<SplitActionState> {
       if (client != null) {
         final existing = await client
             .from('split_friends')
-            .select('user_id')
+            .select('user_id, friend_id')
             .eq('id', friendshipRowId)
             .maybeSingle();
 
-        await client.from('split_friends').update({
-          'status': 'accepted',
-          if (user != null) 'friend_id': user.id,
-        }).eq('id', friendshipRowId);
+        final requesterId = existing?['user_id']?.toString();
+        final isSelfTest = user != null && requesterId == user.id;
+
+        final updatedRows = await client
+            .from('split_friends')
+            .update({
+              'status': 'accepted',
+              if (user != null && !isSelfTest) 'friend_id': user.id,
+            })
+            .eq('id', friendshipRowId)
+            .select('id, status');
+
+        if ((updatedRows as List).isEmpty) {
+          state = const SplitActionState(
+            error: 'Could not update request (blocked by Supabase RLS or request not found).',
+          );
+          return false;
+        }
 
         // Best-effort in-app notification back to the requester
-        final requesterId = existing?['user_id']?.toString();
-        if (user != null && requesterId != null && requesterId.isNotEmpty && requesterId != user.id) {
+        if (user != null && requesterId != null && requesterId.isNotEmpty && !isSelfTest) {
           final accepterName = user.userMetadata?['display_name'] ?? user.email?.split('@').first ?? 'Your friend';
           try {
             await client.from('notifications').insert({
@@ -800,7 +906,22 @@ class SplitController extends Notifier<SplitActionState> {
     final client = ref.read(supabaseClientProvider);
     try {
       if (client != null) {
-        await client.from('split_friends').delete().eq('id', friendshipRowId);
+        final deleted = await client
+            .from('split_friends')
+            .delete()
+            .eq('id', friendshipRowId)
+            .select('id');
+        if ((deleted as List).isEmpty) {
+          final updated = await client
+              .from('split_friends')
+              .update({'status': 'declined'})
+              .eq('id', friendshipRowId)
+              .select('id');
+          if ((updated as List).isEmpty) {
+            state = const SplitActionState(error: 'Could not cancel or decline request.');
+            return false;
+          }
+        }
         ref.invalidate(splitFriendsProvider);
       }
       state = const SplitActionState(successMessage: 'Request removed');
@@ -902,9 +1023,33 @@ class SplitService {
 
 final splitServiceProvider = Provider<SplitService>((ref) => SplitService());
 
+void _subscribeSplitRealtime(
+  Ref ref,
+  SupabaseClient client,
+  List<String> tables,
+  void Function() onChanged,
+) {
+  final channel = client.channel('split_rt_${tables.join('_')}_${identityHashCode(onChanged)}');
+  for (final table in tables) {
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: table,
+      callback: (_) => onChanged(),
+    );
+  }
+  channel.subscribe();
+  ref.onDispose(() {
+    client.removeChannel(channel);
+  });
+}
+
 final splitGroupsProvider = FutureProvider<List<SplitGroup>>((ref) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_groups', 'split_group_members'], () {
+    ref.invalidateSelf();
+  });
   try {
     final res = await client
         .from('split_groups')
@@ -921,6 +1066,9 @@ final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
   final client = ref.read(supabaseClientProvider);
   final user = client?.auth.currentUser;
   if (client == null || user == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_friends'], () {
+    ref.invalidateSelf();
+  });
   try {
     final userEmail = user.email?.trim() ?? '';
     final orFilter = userEmail.isNotEmpty
@@ -931,7 +1079,13 @@ final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
         .select()
         .or(orFilter)
         .order('created_at', ascending: false);
-    final rows = (res as List).cast<Map<String, dynamic>>();
+    final rows = (res as List)
+        .cast<Map<String, dynamic>>()
+        .where((r) {
+          final st = r['status']?.toString() ?? 'accepted';
+          return st != 'declined' && st != 'rejected';
+        })
+        .toList();
 
     // Collect other user IDs to resolve live profile names & usernames
     final otherIds = <String>{};
@@ -989,6 +1143,9 @@ final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
 final splitActivityProvider = FutureProvider.family<List<SplitActivity>, String?>((ref, groupId) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_activity'], () {
+    ref.invalidateSelf();
+  });
   try {
     var q = client.from('split_activity').select();
     if (groupId != null) q = q.eq('group_id', groupId);
@@ -1029,6 +1186,9 @@ final splitGroupMembersProvider = FutureProvider.family<List<SplitGroupMember>, 
 final splitExpensesProvider = FutureProvider.family<List<SplitExpense>, String>((ref, groupId) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_expenses', 'split_expense_payers', 'split_expense_shares'], () {
+    ref.invalidateSelf();
+  });
   try {
     final res = await client.from('split_expenses').select().eq('group_id', groupId).order('expense_date', ascending: false);
     final members = await ref.watch(splitGroupMembersProvider(groupId).future);
@@ -1071,6 +1231,9 @@ final splitExpensesProvider = FutureProvider.family<List<SplitExpense>, String>(
 final splitSettlementsProvider = FutureProvider.family<List<SplitSettlement>, String>((ref, groupId) async {
   final client = ref.read(supabaseClientProvider);
   if (client == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_settlements'], () {
+    ref.invalidateSelf();
+  });
   try {
     final res = await client.from('split_settlements').select().eq('group_id', groupId).order('paid_on', ascending: false);
     final members = await ref.watch(splitGroupMembersProvider(groupId).future);
