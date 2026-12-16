@@ -65,12 +65,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Deep Linking for Group Invites -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="true" />
+            <!-- Deep Linking for Split Invites & Friend Requests -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="hisaabtrackerr" android:host="split" android:pathPrefix="/join" />
+                <data android:scheme="hisaabtrackerr" android:host="split" android:pathPrefix="/friend-request" />
             </intent-filter>
         </activity>
 
