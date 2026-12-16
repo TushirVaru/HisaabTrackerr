@@ -336,11 +336,11 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             ),
           ),
           const SizedBox(height: 16),
-          // Thin proportional split bar
+          // Proportional split bar
           ClipRRect(
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(4),
             child: SizedBox(
-              height: 4,
+              height: 6,
               child: totalFlowPaise <= 0
                   ? Container(color: p.border)
                   : Row(
@@ -360,12 +360,110 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
-              _DotLabel(color: p.income, label: 'In', amount: '₹${NumberFormat('#,##,##0.00', 'en_IN').format(income)}'),
-              const SizedBox(width: 20),
-              _DotLabel(color: p.expense, label: 'Out', amount: '₹${NumberFormat('#,##,##0.00', 'en_IN').format(expense)}'),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: p.incomeSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.income.withValues(alpha: 0.28)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: p.income.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.arrow_downward_rounded, color: p.income, size: 15),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'In',
+                              style: GoogleFonts.inter(
+                                color: p.textSecondary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '₹${NumberFormat('#,##,##0.00', 'en_IN').format(income)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                color: p.income,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: p.expenseSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.expense.withValues(alpha: 0.28)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: p.expense.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.arrow_upward_rounded, color: p.expense, size: 15),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Out',
+                              style: GoogleFonts.inter(
+                                color: p.textSecondary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '₹${NumberFormat('#,##,##0.00', 'en_IN').format(expense)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                color: p.expense,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ],
