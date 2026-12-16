@@ -38,14 +38,17 @@ class _PartyHistoryScreenState extends ConsumerState<PartyHistoryScreen> {
               color: AppColors.surfaceElevated,
               border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
             ),
-            child: Row(
-              children: [
-                _buildSubTab(0, '🎂 Rejected Birthdays'),
-                const SizedBox(width: AppSpacing.sm),
-                _buildSubTab(1, '💼 Settled IPOs'),
-                const SizedBox(width: AppSpacing.sm),
-                _buildSubTab(2, '✓ Given Parties'),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildSubTab(0, '🎂 Rejected Birthdays'),
+                  const SizedBox(width: AppSpacing.sm),
+                  _buildSubTab(1, '💼 Settled IPOs'),
+                  const SizedBox(width: AppSpacing.sm),
+                  _buildSubTab(2, '✓ Given Parties'),
+                ],
+              ),
             ),
           ),
 
