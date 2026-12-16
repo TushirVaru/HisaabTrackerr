@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub.parser
+package com.example.unified_hub.parser
 
 import android.util.Log
 
@@ -20,7 +20,13 @@ object SmsParser {
             }
         }
 
-        // 2. Must contain at least one debit or credit keyword
+        // 2. Semantic intent gate: reject loan offers, promos, failed txns, and balance-only SMS
+        val semantic = SmsSemanticLearner.analyze(null, senderId, body)
+        if (!semantic.isRealTransaction) {
+            return false
+        }
+
+        // 3. Must contain at least one debit or credit keyword
         val hasDebit = filters.debitKeywords.any { lowerBody.contains(it) } ||
                 lowerBody.contains("sent") ||
                 lowerBody.contains("debited") ||
