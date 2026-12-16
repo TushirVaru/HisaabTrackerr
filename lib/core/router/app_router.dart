@@ -108,6 +108,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     observers: [_LoggingNavigatorObserver()],
     refreshListenable: notifier,
     redirect: (context, state) {
+      // Normalize custom deep-link URIs (e.g. hisaabtrackerr://split/friend-request?...) to app routes (/split/friend-request?...)
+      if (state.uri.scheme == 'hisaabtrackerr') {
+        final host = state.uri.host;
+        final path = state.uri.path;
+        final query = state.uri.hasQuery ? '?${state.uri.query}' : '';
+        final normalized = '/${host.isNotEmpty ? '$host$path' : path.replaceFirst(RegExp(r'^/'), '')}$query';
+        return normalized == '/' ? Routes.split : normalized;
+      }
+
       final authState = notifier.authState;
       final isLoggedIn = authState.status == AuthStatus.authenticated;
 
@@ -320,13 +329,19 @@ class _FriendRequestActionScreenState extends ConsumerState<_FriendRequestAction
   }
 
   Future<void> _process() async {
+    bool ok = true;
+    String? errorMsg;
     if (widget.requestId.isNotEmpty) {
       final ctrl = ref.read(splitControllerProvider.notifier);
       if (widget.action == 'accept') {
-        await ctrl.acceptFriendRequest(widget.requestId);
+        ok = await ctrl.acceptFriendRequest(widget.requestId);
       } else if (widget.action == 'reject' || widget.action == 'decline') {
-        await ctrl.declineOrCancelFriendRequest(widget.requestId);
+        ok = await ctrl.declineOrCancelFriendRequest(widget.requestId);
       }
+      if (!ok) {
+        errorMsg = ref.read(splitControllerProvider).error;
+      }
+      ref.invalidate(splitFriendsProvider);
     }
     if (!mounted) return;
     final p = context.palette;
@@ -334,12 +349,16 @@ class _FriendRequestActionScreenState extends ConsumerState<_FriendRequestAction
     context.go(Routes.split);
     AppNotificationBanner.show(
       context,
-      title: isAccept ? 'Friend Request Accepted' : 'Friend Request Updated',
-      message: isAccept
-          ? 'You are now connected on Split!'
-          : 'Friend request declined.',
-      icon: isAccept ? Icons.check_circle_outline : Icons.close_rounded,
-      accentColor: isAccept ? p.income : p.textMuted,
+      title: !ok
+          ? 'Action Failed'
+          : (isAccept ? 'Friend Request Accepted' : 'Friend Request Updated'),
+      message: !ok
+          ? (errorMsg ?? 'Could not update friend request.')
+          : (isAccept ? 'You are now connected on Split!' : 'Friend request declined.'),
+      icon: !ok
+          ? Icons.error_outline
+          : (isAccept ? Icons.check_circle_outline : Icons.close_rounded),
+      accentColor: !ok ? p.expense : (isAccept ? p.income : p.textMuted),
     );
   }
 
