@@ -10,6 +10,7 @@ import 'package:unified_app/core/widgets/empty_state.dart';
 import 'package:unified_app/core/widgets/error_view.dart';
 import 'package:unified_app/core/widgets/loading_view.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:unified_app/features/shell/presentation/module_tab_bar.dart';
 import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import 'package:unified_app/features/split/domain/split_logic.dart';
 import '../controllers/split_controller.dart';
@@ -39,6 +40,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -61,44 +65,73 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
   }
 
   void _showAddMemberModal() {
+    final p = context.palette;
     final nameController = TextEditingController();
     final emailController = TextEditingController();
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add Member or Invite'),
+        backgroundColor: p.surface,
+        title: const Text('Invite Member by Email'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             AppTextField(
               controller: nameController,
-              label: 'Name or Placeholder',
+              label: 'Name (Optional)',
               hint: 'e.g. Alex',
             ),
             const SizedBox(height: 12),
             AppTextField(
               controller: emailController,
-              label: 'Email (Optional)',
+              label: 'Email Address',
               hint: 'e.g. alex@example.com',
+              keyboardType: TextInputType.emailAddress,
             ),
           ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final name = nameController.text.trim();
               final email = emailController.text.trim();
-              if (name.isEmpty) return;
+              if (email.isEmpty || !email.contains('@')) return;
               Navigator.pop(ctx);
-              ref.read(splitControllerProvider.notifier).addMember(
-                    groupId: widget.groupId,
-                    placeholderName: name,
-                    email: email.isNotEmpty ? email : null,
+
+              final groups = ref.read(splitGroupsProvider).value ?? [];
+              final currentGroup = groups.firstWhere(
+                (g) => g.id == widget.groupId,
+                orElse: () => SplitGroup(
+                  id: widget.groupId,
+                  name: widget.groupName,
+                  inviteCode: widget.groupId.length >= 8
+                      ? widget.groupId.substring(0, 8).toUpperCase()
+                      : widget.groupId.toUpperCase(),
+                  createdAt: DateTime.now(),
+                ),
+              );
+
+              final ok = await ref.read(splitControllerProvider.notifier).sendGroupInviteEmail(
+                    email: email,
+                    groupId: currentGroup.id,
+                    groupName: currentGroup.name,
+                    inviteCode: currentGroup.inviteCode,
+                    friendName: name.isNotEmpty ? name : null,
                   );
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Invitation email sent to $email! They will be added once they accept.'
+                        : (ref.read(splitControllerProvider).error ?? 'Could not send invite'),
+                  ),
+                ),
+              );
             },
-            child: const Text('Add Member'),
+            child: const Text('Send Invite'),
           ),
         ],
       ),
@@ -107,14 +140,17 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final authState = ref.watch(authControllerProvider);
     final expensesAsync = ref.watch(splitExpensesProvider(widget.groupId));
     final balancesAsync = ref.watch(splitGroupBalancesProvider(widget.groupId));
     final membersAsync = ref.watch(splitGroupMembersProvider(widget.groupId));
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: p.bg,
       appBar: AppBar(
+        backgroundColor: p.bg,
+        foregroundColor: p.textPrimary,
         title: Text(widget.groupName),
         actions: [
           IconButton(
@@ -128,21 +164,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
             onPressed: _showAddMemberModal,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primaryLight,
-          unselectedLabelColor: AppColors.textMuted,
-          tabs: const [
-            Tab(text: 'Expenses'),
-            Tab(text: 'Balances'),
-            Tab(text: 'Totals'),
-            Tab(text: 'Members'),
-          ],
-        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
+        backgroundColor: p.accent,
+        foregroundColor: p.bg,
         icon: const Icon(Icons.add),
         label: const Text('Add Expense'),
         onPressed: () {
@@ -152,12 +177,26 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
           );
         },
       ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: ModuleTabBar(
+          tabs: const [
+            ModuleTabItem(icon: Icons.receipt_long_outlined, label: 'Expenses'),
+            ModuleTabItem(icon: Icons.balance_outlined, label: 'Balances'),
+            ModuleTabItem(icon: Icons.pie_chart_outline_rounded, label: 'Totals'),
+            ModuleTabItem(icon: Icons.group_outlined, label: 'Members'),
+          ],
+          currentIndex: _tabController.index,
+          onTabSelected: (index) => _tabController.animateTo(index),
+          accentColor: p.accent,
+        ),
+      ),
       body: TabBarView(
         controller: _tabController,
         children: [
           // 1. EXPENSES TAB
           expensesAsync.when(
-            data: (expenses) => _buildExpensesTab(expenses),
+            data: (expenses) => _buildExpensesTab(expenses, balancesAsync),
             loading: () => const LoadingView(message: 'Loading expenses...'),
             error: (err, _) => ErrorView(message: err.toString()),
           ),
@@ -187,26 +226,197 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
     );
   }
 
-  Widget _buildExpensesTab(List<SplitExpense> expenses) {
-    if (expenses.isEmpty) {
-      return const EmptyState(
-        icon: Icons.receipt_long_outlined,
-        title: 'No expenses yet',
-        message: 'Tap "Add Expense" below to add dinner, groceries, or travel tickets.',
-      );
-    }
+  Widget _buildExpensesTab(
+    List<SplitExpense> expenses,
+    AsyncValue<List<SplitGroupBalance>> balancesAsync,
+  ) {
+    final p = context.palette;
 
-    return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(splitExpensesProvider(widget.groupId)),
-      child: ListView.separated(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        itemCount: expenses.length,
-        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-        itemBuilder: (context, index) {
-          final exp = expenses[index];
-          return _buildExpenseCard(exp);
-        },
-      ),
+    return Column(
+      children: [
+        // Upper Half: Who Owes Whom Dashboard (List Format)
+        Expanded(
+          flex: 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Container(
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: p.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'WHO OWES WHOM',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: Icon(Icons.payments_outlined, size: 15, color: p.accent),
+                          label: Text(
+                            'Settle Up',
+                            style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => SettleUpScreen(groupId: widget.groupId)),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: p.border),
+                  Expanded(
+                    child: balancesAsync.when(
+                      data: (balances) {
+                        final netMap = <String, int>{
+                          for (final b in balances) b.displayName: b.net,
+                        };
+                        final transfers = SplitLogic.simplifyDebts(netMap);
+                        if (transfers.isEmpty) {
+                          return Center(
+                            child: Text(
+                              'All settled up! No one owes anything.',
+                              style: TextStyle(color: p.textMuted, fontSize: 13),
+                            ),
+                          );
+                        }
+                        return ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          itemCount: transfers.length,
+                          separatorBuilder: (_, __) => Divider(height: 1, color: p.border),
+                          itemBuilder: (context, index) {
+                            final t = transfers[index];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 15,
+                                    backgroundColor: p.surfaceElevated,
+                                    child: Text(
+                                      t.fromMember.isNotEmpty ? t.fromMember[0].toUpperCase() : '?',
+                                      style: TextStyle(
+                                        color: p.expense,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: RichText(
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      text: TextSpan(
+                                        style: TextStyle(color: p.textPrimary, fontSize: 13.5),
+                                        children: [
+                                          TextSpan(
+                                            text: t.fromMember,
+                                            style: const TextStyle(fontWeight: FontWeight.w600),
+                                          ),
+                                          TextSpan(
+                                            text: ' owes ',
+                                            style: TextStyle(color: p.textSecondary),
+                                          ),
+                                          TextSpan(
+                                            text: t.toMember,
+                                            style: const TextStyle(fontWeight: FontWeight.w600),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    Money.format(t.amount),
+                                    style: TextStyle(
+                                      color: p.accent,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                      loading: () => Center(
+                        child: CircularProgressIndicator(color: p.accent, strokeWidth: 2),
+                      ),
+                      error: (err, _) => Center(
+                        child: Text(err.toString(), style: TextStyle(color: p.expense, fontSize: 12)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Lower Half: Expenses List
+        Expanded(
+          flex: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text(
+                  'EXPENSES (${expenses.length})',
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: expenses.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'No expenses yet',
+                        message: 'Tap "Add Expense" below to add dinner, groceries, or travel tickets.',
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          ref.invalidate(splitExpensesProvider(widget.groupId));
+                          ref.invalidate(splitGroupBalancesProvider(widget.groupId));
+                        },
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                          itemCount: expenses.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+                          itemBuilder: (context, index) => _buildExpenseCard(expenses[index]),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
