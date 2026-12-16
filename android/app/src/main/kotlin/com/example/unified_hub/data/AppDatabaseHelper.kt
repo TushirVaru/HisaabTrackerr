@@ -315,9 +315,16 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
     }
 
     /**
-     * Checks if a transaction record already exists matching the raw SMS or identical amount and timestamp.
+     * Checks if a transaction record already exists matching the raw SMS, RRN/ref number,
+     * or identical amount + type within 2 minutes (when no distinct RRN is present).
      */
-    fun recordExists(rawSms: String, amount: Double, timestamp: Long): Boolean {
+    fun recordExists(
+        rawSms: String,
+        amount: Double,
+        timestamp: Long,
+        type: String? = null,
+        refNumber: String? = null
+    ): Boolean {
         val db = readableDatabase
 
         // 1. Exact raw SMS check
@@ -329,14 +336,34 @@ class AppDatabaseHelper(private val context: Context) : SQLiteOpenHelper(context
             if (it.moveToFirst()) return true
         }
 
-        // 2. Amount and timestamp proximity check (within 2 minutes)
+        // 2. Distinct RRN / UPI ref check
+        if (!refNumber.isNullOrBlank() && refNumber.length >= 6) {
+            val cursorRef = db.rawQuery(
+                "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE $COL_RECORD_RAW_SMS LIKE ? LIMIT 1",
+                arrayOf("%$refNumber%")
+            )
+            cursorRef.use {
+                if (it.moveToFirst()) return true
+            }
+            // Different RRN means it is a distinct transaction even if amount & timestamp match
+            return false
+        }
+
+        // 3. Amount + same type + timestamp proximity check (within 2 minutes)
         if (amount > 0.0) {
             val amountPaise = kotlin.math.round(amount * 100.0).toLong()
             val twoMin = 2 * 60 * 1000L
-            val cursor2 = db.rawQuery(
-                "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE ABS($COL_RECORD_AMOUNT - ?) <= 1 AND ABS($COL_RECORD_DATETIME - ?) < ? LIMIT 1",
-                arrayOf(amountPaise.toString(), timestamp.toString(), twoMin.toString())
-            )
+            val cursor2 = if (!type.isNullOrBlank()) {
+                db.rawQuery(
+                    "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE ABS($COL_RECORD_AMOUNT - ?) <= 1 AND LOWER($COL_RECORD_TYPE) = LOWER(?) AND ABS($COL_RECORD_DATETIME - ?) < ? LIMIT 1",
+                    arrayOf(amountPaise.toString(), type, timestamp.toString(), twoMin.toString())
+                )
+            } else {
+                db.rawQuery(
+                    "SELECT $COL_RECORD_ID FROM $TABLE_RECORDS WHERE ABS($COL_RECORD_AMOUNT - ?) <= 1 AND ABS($COL_RECORD_DATETIME - ?) < ? LIMIT 1",
+                    arrayOf(amountPaise.toString(), timestamp.toString(), twoMin.toString())
+                )
+            }
             cursor2.use {
                 if (it.moveToFirst()) return true
             }
