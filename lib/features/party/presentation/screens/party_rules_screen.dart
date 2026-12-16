@@ -82,13 +82,13 @@ class PartyRulesScreen extends ConsumerWidget {
         ),
         _buildRuleTile(
           'IPO-5: Mainboard Amount',
-          'Mainboard: ₹50 per recipient\nFixed amount, no profit validation required.',
-          badge: '₹50 Fixed',
+          'Mainboard: ${Money.format(rules.mainboardAmount)} per recipient\nFixed amount, no profit validation required.',
+          badge: '${Money.format(rules.mainboardAmount, compactZeroCents: true)} Fixed',
         ),
         _buildRuleTile(
           'IPO-6: SME Amount (Profit Based)',
-          'SME: Amount depends on profit after selling\n• Profit up to ₹1000: ₹50 per recipient\n• Profit above ₹1000: ₹100 per recipient\nAllottee must enter profit; party amount determined automatically.',
-          badge: '₹50 / ₹100',
+          'SME: Amount depends on profit after selling\n• Profit up to ${Money.format(rules.smeThreshold, compactZeroCents: true)}: ${Money.format(rules.smeAmountBelow, compactZeroCents: true)} per recipient\n• Profit above ${Money.format(rules.smeThreshold, compactZeroCents: true)}: ${Money.format(rules.smeAmountAbove, compactZeroCents: true)} per recipient\nAllottee must enter profit; party amount determined automatically.',
+          badge: '${Money.format(rules.smeAmountBelow, compactZeroCents: true)} / ${Money.format(rules.smeAmountAbove, compactZeroCents: true)}',
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -108,8 +108,8 @@ class PartyRulesScreen extends ConsumerWidget {
         ),
         _buildRuleTile(
           'BDY-4: Birthday Party Amount',
-          'Fixed ₹100 per recipient per birthday.',
-          badge: '₹100 Fixed',
+          'Fixed ${Money.format(rules.birthdayAmount, compactZeroCents: true)} per recipient per birthday.',
+          badge: '${Money.format(rules.birthdayAmount, compactZeroCents: true)} Fixed',
         ),
         _buildRuleTile(
           'BDY-5: Adding New Birthdays (Voting)',
@@ -121,8 +121,8 @@ class PartyRulesScreen extends ConsumerWidget {
         _buildSectionHeader('Special Party & Settlements', Icons.star_outline, const Color(0xFFFFC857)),
         _buildRuleTile(
           'SPL-1: Annual Special Party Declaration',
-          'Once per calendar year, each member can declare a special party. This creates a ₹100 obligation to each other member.',
-          badge: '₹100 / yr',
+          'Once per calendar year, each member can declare a special party. This creates a ${Money.format(rules.specialPartyAmount, compactZeroCents: true)} obligation to each other member.',
+          badge: '${Money.format(rules.specialPartyAmount, compactZeroCents: true)} / yr',
         ),
         _buildRuleTile(
           'SET-1: Settlement Lifecycle',
