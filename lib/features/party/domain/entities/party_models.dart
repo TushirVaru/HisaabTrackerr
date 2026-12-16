@@ -16,11 +16,11 @@ class PartyMember {
 
   factory PartyMember.fromJson(Map<String, dynamic> json) {
     return PartyMember(
-      userId: json['user_id'] as String,
-      slot: json['slot'] as int?,
-      role: json['role'] as String? ?? 'member',
-      displayName: json['display_name'] as String?,
-      username: json['username'] as String?,
+      userId: (json['user_id'] ?? json['id'] ?? '').toString(),
+      slot: (json['slot'] as num?)?.toInt(),
+      role: json['role']?.toString() ?? 'member',
+      displayName: json['display_name']?.toString(),
+      username: json['username']?.toString(),
     );
   }
 }
@@ -65,18 +65,20 @@ class PartyPerson {
     }
 
     return PartyPerson(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      birthDay: json['birth_day'] as int? ?? json['day'] as int? ?? 1,
-      birthMonth: json['birth_month'] as int? ?? json['month'] as int? ?? 1,
-      birthYear: json['birth_year'] as int? ?? json['year'] as int?,
-      ownerId: json['owner_id'] as String? ?? json['created_by'] as String? ?? '',
-      ownerSlot: json['owner_slot'] as int? ?? 1,
-      status: json['status'] as String? ?? 'pending',
-      proofStrength: json['proof_strength'] as String? ?? 'weak',
-      proofs: json['proofs'] as List? ?? [],
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'Person').toString(),
+      birthDay: (json['birth_day'] as num?)?.toInt() ?? (json['day'] as num?)?.toInt() ?? 1,
+      birthMonth: (json['birth_month'] as num?)?.toInt() ?? (json['month'] as num?)?.toInt() ?? 1,
+      birthYear: (json['birth_year'] as num?)?.toInt() ?? (json['year'] as num?)?.toInt(),
+      ownerId: (json['owner_id'] ?? json['created_by'] ?? '').toString(),
+      ownerSlot: (json['owner_slot'] as num?)?.toInt() ?? 1,
+      status: json['status']?.toString() ?? 'pending',
+      proofStrength: json['proof_strength']?.toString() ?? 'weak',
+      proofs: json['proofs'] is List ? json['proofs'] as List : const [],
       votes: votesMap,
-      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
+      createdAt: json['created_at'] != null
+          ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 }
@@ -104,21 +106,21 @@ class PartyIPO {
 
   factory PartyIPO.fromJson(Map<String, dynamic> json) {
     final listing = json['listing_date'] != null
-        ? DateTime.parse(json['listing_date'] as String)
+        ? (DateTime.tryParse(json['listing_date'].toString()) ?? DateTime.now())
         : DateTime.now();
 
     final allotment = json['expected_allotment_date'] != null
-        ? DateTime.parse(json['expected_allotment_date'] as String)
+        ? (DateTime.tryParse(json['expected_allotment_date'].toString()) ?? listing)
         : listing;
 
     return PartyIPO(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      type: json['type'] as String? ?? 'mainboard',
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'IPO').toString(),
+      type: json['type']?.toString() ?? 'mainboard',
       listingDate: listing,
       expectedAllotmentDate: allotment,
-      status: json['status'] as String? ?? 'open',
-      profit: json['profit'] as int?,
+      status: json['status']?.toString() ?? 'open',
+      profit: (json['profit'] as num?)?.toInt(),
     );
   }
 }
@@ -217,18 +219,32 @@ class PartyObligation {
     }
 
     return PartyObligation(
-      id: json['id'] as String,
-      fromUserId: (json['from_user'] ?? json['from_user_id'] ?? '') as String,
-      toUserId: (json['to_user'] ?? json['to_user_id'] ?? '') as String,
-      fromName: json['from_name'] as String?,
-      toName: json['to_name'] as String?,
+      id: (json['id'] ?? '').toString(),
+      fromUserId: (json['from_user'] ??
+              json['from_user_id'] ??
+              json['from_slot'] ??
+              json['giver_id'] ??
+              json['giver_slot'] ??
+              '')
+          .toString(),
+      toUserId: (json['to_user'] ??
+              json['to_user_id'] ??
+              json['to_slot'] ??
+              json['receiver_id'] ??
+              json['receiver_slot'] ??
+              'group')
+          .toString(),
+      fromName: json['from_name']?.toString(),
+      toName: json['to_name']?.toString(),
       amount: (json['amount'] as num?)?.toInt() ?? 0,
-      kind: json['kind'] as String? ?? 'birthday',
-      entityId: json['entity_id'] as String?,
-      refId: json['ref_id'] as String? ?? json['entity_id'] as String? ?? json['id'] as String,
-      status: json['status'] as String? ?? 'pending',
-      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
-      givenAt: json['given_at'] != null ? DateTime.parse(json['given_at'] as String) : null,
+      kind: json['kind']?.toString() ?? 'birthday',
+      entityId: json['entity_id']?.toString(),
+      refId: (json['ref_id'] ?? json['entity_id'] ?? json['id'] ?? '').toString(),
+      status: json['status']?.toString() ?? 'pending',
+      createdAt: json['created_at'] != null
+          ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
+          : DateTime.now(),
+      givenAt: json['given_at'] != null ? DateTime.tryParse(json['given_at'].toString()) : null,
       activeClaim: claim,
     );
   }
@@ -304,16 +320,18 @@ class PartyAuditLog {
 
   factory PartyAuditLog.fromJson(Map<String, dynamic> json) {
     return PartyAuditLog(
-      id: json['id'] as String,
-      actorId: json['actor_id'] as String? ?? '',
-      actorName: json['actor_name'] as String?,
-      action: json['action'] as String? ?? '',
-      entityType: json['entity_type'] as String? ?? '',
-      entityId: json['entity_id'] as String?,
-      beforeData: json['before_data'] as Map<String, dynamic>?,
-      afterData: json['after_data'] as Map<String, dynamic>?,
-      reason: json['reason'] as String?,
-      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
+      id: (json['id'] ?? '').toString(),
+      actorId: (json['actor_id'] ?? json['user_id'] ?? '').toString(),
+      actorName: json['actor_name']?.toString(),
+      action: json['action']?.toString() ?? '',
+      entityType: json['entity_type']?.toString() ?? 'party',
+      entityId: json['entity_id']?.toString(),
+      beforeData: json['before_data'] is Map ? Map<String, dynamic>.from(json['before_data'] as Map) : null,
+      afterData: json['after_data'] is Map ? Map<String, dynamic>.from(json['after_data'] as Map) : null,
+      reason: json['reason']?.toString() ?? json['details']?.toString(),
+      createdAt: json['created_at'] != null
+          ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 }
