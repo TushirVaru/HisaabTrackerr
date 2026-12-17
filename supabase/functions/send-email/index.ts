@@ -14,6 +14,7 @@ interface EmailPayload {
   eventType?: string;
 }
 
+/** Dispatches transactional HTML emails via Brevo (or Resend fallback). */
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
