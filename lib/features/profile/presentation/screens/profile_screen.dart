@@ -10,6 +10,7 @@ import 'package:unified_app/core/theme/theme_provider.dart';
 import 'package:unified_app/features/auth/presentation/controllers/auth_controller.dart';
 
 /// App-level user profile, theme, and diagnostics settings screen.
+/// Account settings, theme, SMS popup toggle, and log export screen.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
