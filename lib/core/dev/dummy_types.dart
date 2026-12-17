@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 // --- Types ---
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Placeholder account model used for prototyping and unwired views.
 class DummyAccount {
   final int id;
   final String name;
