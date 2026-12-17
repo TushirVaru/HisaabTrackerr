@@ -24,6 +24,7 @@ class _QueuedAlert {
 }
 
 /// Efficient, hardware-composited fintech transaction pop-up banner with burst coalescing.
+/// Queued overlay banner displaying newly detected SMS transaction alerts.
 class TransactionAlertBanner {
   static final NumberFormat _amountFormat = NumberFormat('#,##,##0.00', 'en_IN');
   static final DateFormat _timeFormat = DateFormat('h:mm a');
