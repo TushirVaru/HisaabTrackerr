@@ -10,7 +10,10 @@ function buildAppOrDownloadRedirect(req: Request, inviteCode: string, downloadUr
       `intent://split/join?code=${encodeURIComponent(inviteCode)}` +
       `#Intent;scheme=hisaabtrackerr;package=${ANDROID_PACKAGE};` +
       `S.browser_fallback_url=${encodeURIComponent(downloadUrl)};end`;
-    return Response.redirect(intentUrl, 302);
+    return new Response(null, {
+      status: 302,
+      headers: { Location: intentUrl },
+    });
   }
   return Response.redirect(downloadUrl, 302);
 }
