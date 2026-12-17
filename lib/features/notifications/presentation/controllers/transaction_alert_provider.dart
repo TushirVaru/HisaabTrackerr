@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// In-app debit or credit alert event for popups and the notification feed.
+/// Event payload emitted when an incoming SMS transaction is detected.
 class TransactionAlertEvent {
   final String id;
   final String type; // 'debit' or 'credit'
