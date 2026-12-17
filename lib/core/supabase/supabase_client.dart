@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
 
+/// Riverpod provider exposing the initialized [SupabaseClient] instance, or null.
 final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
   try {
     return Supabase.instance.client;
