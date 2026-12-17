@@ -7,6 +7,7 @@ import '../../../../core/supabase/supabase_client.dart';
 /// Authentication lifecycle states for the current session.
 enum AuthStatus { initial, authenticated, unauthenticated, loading }
 
+/// Authenticated user profile metadata synced from Supabase `profiles`.
 class UserProfile {
   final String id;
   final String? displayName;
