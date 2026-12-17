@@ -25,6 +25,7 @@ import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../services/app_logger.dart';
 import '../theme/app_colors.dart';
 
+/// Named route path constants for top-level navigation and deep links.
 class Routes {
   Routes._();
   static const String hisaab = '/hisaab';
