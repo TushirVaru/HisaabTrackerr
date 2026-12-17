@@ -17,6 +17,7 @@ import 'features/split/presentation/controllers/split_controller.dart';
 final showSplashProvider = StateProvider<bool>((ref) => false);
 
 /// Master Application Root Widget
+/// Root application widget wiring GoRouter, theme, and global alert overlays.
 class UnifiedApp extends ConsumerStatefulWidget {
   const UnifiedApp({super.key});
 
