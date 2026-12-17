@@ -15,6 +15,7 @@ class PartyActionState {
   const PartyActionState({this.isLoading = false, this.error, this.successMessage});
 }
 
+/// Riverpod controller managing Party CRUD, Realtime sync, and email alerts.
 class PartyController extends Notifier<PartyActionState> {
   @override
   PartyActionState build() => const PartyActionState();
