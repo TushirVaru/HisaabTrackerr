@@ -15,6 +15,7 @@ class SplitActionState {
   const SplitActionState({this.isLoading = false, this.error, this.successMessage});
 }
 
+/// Riverpod controller managing Split groups, friends, expenses, and invites.
 class SplitController extends Notifier<SplitActionState> {
   @override
   SplitActionState build() => const SplitActionState();
