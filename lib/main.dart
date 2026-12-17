@@ -7,6 +7,7 @@ import 'core/config/env.dart';
 import 'core/services/app_logger.dart';
 import 'core/supabase/supabase_client.dart';
 
+/// Application entry point initializing environment config, logging, and Supabase.
 void main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
