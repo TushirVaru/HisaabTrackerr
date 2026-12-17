@@ -9,6 +9,7 @@ function renderHtml(title: string, message: string, _isSuccess: boolean): Respon
   });
 }
 
+/** Handles 1-click accept/decline actions from friend request emails. */
 serve(async (req: Request) => {
   try {
     const url = new URL(req.url);
