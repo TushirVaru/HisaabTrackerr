@@ -6,6 +6,7 @@ import '../config/env.dart';
 import 'app_logger.dart';
 
 /// Service for dispatching transactional email notifications via Supabase.
+/// Background email dispatch service invoking the Supabase `send-email` Edge Function.
 class EmailNotificationService {
   EmailNotificationService._();
   static final EmailNotificationService instance = EmailNotificationService._();
