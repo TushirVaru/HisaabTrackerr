@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/services/fcm_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/widgets/app_notification_banner.dart';
+import 'core/widgets/permission_gate_dialog.dart';
 import 'core/widgets/transaction_alert_banner.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
+import 'features/notifications/presentation/controllers/notifications_controller.dart';
 import 'features/notifications/presentation/controllers/transaction_alert_provider.dart';
 import 'features/party/presentation/controllers/party_controller.dart';
 import 'features/splash/presentation/screens/splash_screen.dart';
@@ -25,24 +30,64 @@ class UnifiedApp extends ConsumerStatefulWidget {
   ConsumerState<UnifiedApp> createState() => _UnifiedAppState();
 }
 
-class _UnifiedAppState extends ConsumerState<UnifiedApp> with SingleTickerProviderStateMixin {
+class _UnifiedAppState extends ConsumerState<UnifiedApp>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _splashVisible = true;
   BuildContext? _overlayHostContext;
   late final AnimationController _themeTransitionController;
+  Timer? _resumePermissionTimer;
+  bool _initialFcmSyncDone = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _themeTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 480),
     );
+    // Defer startup permission check & initial FCM token sync past first frame
+    // so launch/resume animations stay silky smooth at full refresh rate.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_initialFcmSyncDone &&
+          ref.read(authControllerProvider).status == AuthStatus.authenticated) {
+        _initialFcmSyncDone = true;
+        FcmService.instance.syncTokenForCurrentUser();
+      }
+      _schedulePermissionCheck(delayMs: 700);
+    });
   }
 
   @override
   void dispose() {
+    _resumePermissionTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _themeTransitionController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _schedulePermissionCheck(delayMs: 550);
+    } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _resumePermissionTimer?.cancel();
+    }
+  }
+
+  void _schedulePermissionCheck({int delayMs = 550}) {
+    _resumePermissionTimer?.cancel();
+    _resumePermissionTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted) return;
+      _runPermissionCheck();
+    });
+  }
+
+  void _runPermissionCheck() {
+    final router = ref.read(routerProvider);
+    final navCtx = router.routerDelegate.navigatorKey.currentContext;
+    if (navCtx == null || !navCtx.mounted) return;
+    PermissionGate.checkAndPrompt(navCtx);
   }
 
   void _showAckBanner({
@@ -66,7 +111,6 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> with SingleTickerProvid
   Widget build(BuildContext context) {
     final showSplash = ref.watch(showSplashProvider);
     final router = ref.watch(routerProvider);
-    final themeMode = ref.watch(themeModeProvider);
 
     ref.listen<ThemeMode>(themeModeProvider, (prev, next) {
       if (prev != null && prev != next) {
@@ -77,6 +121,32 @@ class _UnifiedAppState extends ConsumerState<UnifiedApp> with SingleTickerProvid
     final isSyncing = ref.watch(authControllerProvider.select((s) => s.status == AuthStatus.loading)) ||
         ref.watch(splitControllerProvider.select((s) => s.isLoading)) ||
         ref.watch(partyControllerProvider.select((s) => s.isLoading));
+
+    // Activate Supabase Realtime notification listener for Split chat & alerts
+    ref.watch(realtimeNotificationListenerProvider);
+
+    // Sync device FCM token once when user signs in (never on every rebuild)
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      if (next.status == AuthStatus.authenticated && prev?.status != AuthStatus.authenticated) {
+        _initialFcmSyncDone = true;
+        FcmService.instance.syncTokenForCurrentUser();
+      } else if (next.status != AuthStatus.authenticated) {
+        _initialFcmSyncDone = false;
+      }
+    });
+
+    ref.listen<AppNotification?>(latestRealtimeNotificationProvider, (prev, next) {
+      if (next == null || next.id == prev?.id) return;
+      final hostCtx = _overlayHostContext;
+      if (hostCtx == null || !hostCtx.mounted) return;
+      final p = hostCtx.palette;
+      _showAckBanner(
+        title: next.title.isNotEmpty ? next.title : 'Notification',
+        message: next.body,
+        icon: next.module == 'split' ? Icons.forum_outlined : Icons.notifications_outlined,
+        accentColor: p.accent,
+      );
+    });
 
     // Debit / Credit auto-popup
     ref.listen<TransactionAlertEvent?>(latestTransactionAlertProvider, (prev, next) {
