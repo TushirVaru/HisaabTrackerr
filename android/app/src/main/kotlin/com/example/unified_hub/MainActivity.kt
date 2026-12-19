@@ -1,4 +1,4 @@
-﻿package com.example.unified_hub
+package com.example.unified_hub
 
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -96,6 +96,149 @@ class MainActivity: FlutterActivity() {
                             Uri.parse("package:$packageName")
                         )
                         startActivity(intent)
+                    }
+                    result.success(true)
+                }
+                "showChatNotification" -> {
+                    val title = call.argument<String>("title") ?: "HisaabTrackerr"
+                    val body = call.argument<String>("body") ?: ""
+                    val groupName = call.argument<String>("groupName") ?: title
+                    val senderName = call.argument<String>("senderName") ?: "Member"
+                    val messageText = call.argument<String>("messageText") ?: body
+                    val isChat = call.argument<Boolean>("isChat") ?: false
+                    val notifId = call.argument<Int>("id") ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
+                    try {
+                        val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        val channelId = "split_chat_channel"
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val channel = android.app.NotificationChannel(
+                                channelId,
+                                "Split Group Chat",
+                                android.app.NotificationManager.IMPORTANCE_HIGH
+                            ).apply {
+                                description = "WhatsApp-style notifications for Split group messages and mentions"
+                                enableVibration(true)
+                                enableLights(true)
+                            }
+                            nm.createNotificationChannel(channel)
+                        }
+                        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        }
+                        val pendingIntent = if (launchIntent != null) {
+                            android.app.PendingIntent.getActivity(
+                                this,
+                                notifId,
+                                launchIntent,
+                                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                            )
+                        } else null
+
+                        val builder = androidx.core.app.NotificationCompat.Builder(this, channelId)
+                            .setSmallIcon(R.mipmap.ic_launcher)
+                            .setColor(0xFF00F5D4.toInt())
+                            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
+                            .setDefaults(androidx.core.app.NotificationCompat.DEFAULT_ALL)
+                            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                            .setAutoCancel(true)
+                            .setShowWhen(true)
+
+                        if (isChat) {
+                            val me = androidx.core.app.Person.Builder().setName("You").build()
+                            val sender = androidx.core.app.Person.Builder().setName(senderName).build()
+                            val msgStyle = androidx.core.app.NotificationCompat.MessagingStyle(me)
+                                .setConversationTitle(groupName)
+                                .setGroupConversation(true)
+                                .addMessage(messageText, System.currentTimeMillis(), sender)
+                            builder
+                                .setStyle(msgStyle)
+                                .setContentTitle(groupName)
+                                .setContentText("$senderName: $messageText")
+                                .setSubText("Split Chat")
+                        } else {
+                            builder
+                                .setContentTitle(title)
+                                .setContentText(body)
+                                .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
+                        }
+
+                        if (pendingIntent != null) builder.setContentIntent(pendingIntent)
+
+                        if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                            nm.notify(notifId, builder.build())
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "getAllPermissionStatuses" -> {
+                    val receiveSms = androidx.core.content.ContextCompat.checkSelfPermission(
+                        this, android.Manifest.permission.RECEIVE_SMS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val readSms = androidx.core.content.ContextCompat.checkSelfPermission(
+                        this, android.Manifest.permission.READ_SMS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val notifEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    val overlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Settings.canDrawOverlays(this)
+                    } else true
+                    val batteryIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+                        pm.isIgnoringBatteryOptimizations(packageName)
+                    } else true
+                    val exactAlarm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val am = getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+                        am.canScheduleExactAlarms()
+                    } else true
+
+                    result.success(
+                        mapOf(
+                            "sms" to (receiveSms && readSms),
+                            "notifications" to notifEnabled,
+                            "overlay" to overlay,
+                            "battery" to batteryIgnored,
+                            "exactAlarm" to exactAlarm
+                        )
+                    )
+                }
+                "requestNotificationPermission" -> {
+                    val prefs = getSharedPreferences("permission_prefs", android.content.Context.MODE_PRIVATE)
+                    val askedBefore = prefs.getBoolean("asked_notif_perm", false)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                            this, android.Manifest.permission.POST_NOTIFICATIONS
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        val canShowRationale = androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                            this, android.Manifest.permission.POST_NOTIFICATIONS
+                        )
+                        if (!granted && (!askedBefore || canShowRationale)) {
+                            prefs.edit().putBoolean("asked_notif_perm", true).apply()
+                            androidx.core.app.ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                                102
+                            )
+                            result.success(true)
+                            return@setMethodCallHandler
+                        }
+                    }
+                    if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                        val intent = Intent().apply {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                action = Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            } else {
+                                action = "android.settings.APP_NOTIFICATION_SETTINGS"
+                                putExtra("app_package", packageName)
+                                putExtra("app_uid", applicationInfo.uid)
+                            }
+                        }
+                        try {
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }
                     }
                     result.success(true)
                 }
