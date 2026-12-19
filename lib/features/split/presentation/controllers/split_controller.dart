@@ -138,8 +138,16 @@ class SplitController extends Notifier<SplitActionState> {
           .eq('user_id', user.id);
 
       if ((existingMembers as List).isNotEmpty) {
+        await _ensureGroupMutualFriendships(
+          client,
+          group.id,
+          user.id,
+          inviterId: group.createdBy,
+        );
         state = SplitActionState(successMessage: 'You are already a member of ${group.name}!');
         ref.invalidate(splitGroupsProvider);
+        ref.invalidate(splitGroupMembersProvider(group.id));
+        ref.invalidate(splitFriendsProvider);
         return group;
       }
 
@@ -222,6 +230,200 @@ class SplitController extends Notifier<SplitActionState> {
     } catch (e) {
       state = SplitActionState(error: e.toString());
       return null;
+    }
+  }
+
+  /// Sends a chat message to [groupId]'s Split chat room using `split_activity`
+  /// (`action = 'chat_message'`) so Realtime updates all group members with no extra table.
+  Future<bool> sendGroupChatMessage({
+    required String groupId,
+    required String text,
+    List<String> mentions = const [],
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      state = const SplitActionState(error: 'Please sign in to send messages');
+      return false;
+    }
+
+    String senderName = user.userMetadata?['display_name']?.toString().trim() ?? '';
+    if (senderName.isEmpty) {
+      try {
+        final prof = await client
+            .from('profiles')
+            .select('display_name, username, email')
+            .eq('id', user.id)
+            .maybeSingle();
+        senderName = (prof?['display_name']?.toString().trim().isNotEmpty == true)
+            ? prof!['display_name'].toString().trim()
+            : (prof?['username']?.toString().trim().isNotEmpty == true
+                ? prof!['username'].toString().trim()
+                : (user.email?.split('@').first ?? 'Member'));
+      } catch (_) {
+        senderName = user.email?.split('@').first ?? 'Member';
+      }
+    }
+
+    try {
+      await client.from('split_activity').insert({
+        'group_id': groupId,
+        'actor_id': user.id,
+        'action': 'chat_message',
+        'details': {
+          'text': trimmed,
+          'sender_name': senderName,
+          'mentions': mentions,
+        },
+      });
+
+      // Notify all other members of this group on their devices
+      try {
+        final groupRow = await client
+            .from('split_groups')
+            .select('name, created_by')
+            .eq('id', groupId)
+            .maybeSingle();
+        final groupName = groupRow?['name']?.toString().trim().isNotEmpty == true
+            ? groupRow!['name'].toString().trim()
+            : 'Split Group';
+        final creatorId = groupRow?['created_by']?.toString() ?? '';
+
+        final membersRes = await client
+            .from('split_group_members')
+            .select('user_id, invited_email, placeholder_name')
+            .eq('group_id', groupId);
+
+        final mentionLower = mentions.map((m) => m.toLowerCase()).toSet();
+        final notifiedIds = <String>{};
+        final notifRows = <Map<String, dynamic>>[];
+
+        void queueNotification(String memberUid, String? labelHint) {
+          if (memberUid.isEmpty || memberUid == user.id || !notifiedIds.add(memberUid)) {
+            return;
+          }
+          final pName = (labelHint ?? '').trim().toLowerCase();
+          final isMentioned = mentionLower.isNotEmpty &&
+              ((pName.isNotEmpty && mentionLower.contains(pName)) ||
+                  mentions.any((name) => trimmed.toLowerCase().contains('@${name.toLowerCase()}')));
+
+          notifRows.add({
+            'user_id': memberUid,
+            'module': 'split',
+            'title': isMentioned
+                ? '$senderName mentioned you in $groupName'
+                : groupName,
+            'body': '$senderName: $trimmed',
+            'route': '/split',
+            'data': {
+              'group_id': groupId,
+              'group_name': groupName,
+              'sender_name': senderName,
+              'message_text': trimmed,
+              'is_mention': isMentioned,
+              'type': 'chat_message',
+            },
+          });
+        }
+
+        for (final m in (membersRes as List)) {
+          final row = m as Map<String, dynamic>;
+          var memberUid = row['user_id']?.toString() ?? '';
+          final invEmail = row['invited_email']?.toString().trim() ?? '';
+          final pName = row['placeholder_name']?.toString() ?? '';
+
+          // If the member joined/was invited by email and user_id isn't linked yet,
+          // resolve their registered profile ID by email so they still get notified!
+          if (memberUid.isEmpty && invEmail.contains('@')) {
+            try {
+              final prof = await client
+                  .from('profiles')
+                  .select('id')
+                  .ilike('email', invEmail)
+                  .maybeSingle();
+              if (prof != null) {
+                memberUid = prof['id']?.toString() ?? '';
+              }
+            } catch (_) {}
+          }
+
+          queueNotification(memberUid, pName);
+        }
+
+        // Always ensure group creator is notified if someone else sends a message
+        if (creatorId.isNotEmpty && creatorId != user.id) {
+          queueNotification(creatorId, null);
+        }
+
+        if (notifRows.isNotEmpty) {
+          await client.from('notifications').insert(notifRows);
+        }
+      } catch (_) {}
+
+      ref.invalidate(splitGroupChatProvider(groupId));
+      return true;
+    } catch (e) {
+      state = SplitActionState(error: e.toString());
+      return false;
+    }
+  }
+
+  /// Removes a member from [groupId]. Only the group creator may remove members.
+  Future<bool> removeGroupMember({
+    required String groupId,
+    required String memberId,
+    String? memberName,
+  }) async {
+    state = const SplitActionState(isLoading: true);
+    final client = ref.read(supabaseClientProvider);
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      state = const SplitActionState(error: 'Please sign in first');
+      return false;
+    }
+
+    try {
+      final groupRow = await client
+          .from('split_groups')
+          .select('created_by')
+          .eq('id', groupId)
+          .maybeSingle();
+      if (groupRow == null || groupRow['created_by']?.toString() != user.id) {
+        state = const SplitActionState(error: 'Only the group creator can remove members');
+        return false;
+      }
+
+      await client
+          .from('split_group_members')
+          .delete()
+          .eq('id', memberId)
+          .eq('group_id', groupId);
+
+      try {
+        await client.from('split_activity').insert({
+          'group_id': groupId,
+          'actor_id': user.id,
+          'action': 'member_removed',
+          'details': {'member_name': memberName ?? 'Member'},
+        });
+      } catch (_) {}
+
+      AppLogger.instance.log('SPLIT', 'Removed member from group', details: {
+        'groupId': groupId,
+        'memberId': memberId,
+      });
+
+      state = SplitActionState(
+        successMessage: '${memberName ?? 'Member'} removed from group',
+      );
+      ref.invalidate(splitGroupMembersProvider(groupId));
+      ref.invalidate(splitGroupsProvider);
+      return true;
+    } catch (e) {
+      state = SplitActionState(error: e.toString());
+      return false;
     }
   }
 
@@ -1114,7 +1316,7 @@ final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
       } catch (_) {}
     }
 
-    return rows.map((row) {
+    final result = rows.map((row) {
       final enriched = Map<String, dynamic>.from(row);
       final uid = row['user_id']?.toString() ?? '';
       final fid = row['friend_id']?.toString() ?? '';
@@ -1136,6 +1338,212 @@ final splitFriendsProvider = FutureProvider<List<SplitFriend>>((ref) async {
         currentUserEmail: userEmail,
       );
     }).toList();
+
+    // Also include any co-members from shared groups (joined via invite link OR invited
+    // by email as placeholders) who are not yet visible in `split_friends`.
+    try {
+      final myGroupsRes = await client
+          .from('split_group_members')
+          .select('group_id')
+          .eq('user_id', user.id);
+      final myGroupIds = (myGroupsRes as List)
+          .map((g) => g['group_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+      if (myGroupIds.isNotEmpty) {
+        final coMembersRes = await client
+            .from('split_group_members')
+            .select('id, user_id, invited_email, placeholder_name')
+            .inFilter('group_id', myGroupIds);
+        final knownPeerIds = result
+            .map((f) => f.otherUserId)
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        final knownEmails = result
+            .map((f) => f.email?.trim().toLowerCase() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toSet();
+        final myLowerEmail = userEmail.toLowerCase();
+
+        final missingPeerIds = <String>{};
+        final placeholderRows = <Map<String, dynamic>>[];
+
+        for (final m in (coMembersRes as List)) {
+          final row = m as Map<String, dynamic>;
+          final peerId = row['user_id']?.toString() ?? '';
+          final invEmail = row['invited_email']?.toString().trim() ?? '';
+          final invLower = invEmail.toLowerCase();
+          final pName = row['placeholder_name']?.toString().trim() ?? '';
+
+          if (peerId.isNotEmpty) {
+            if (peerId != user.id && !knownPeerIds.contains(peerId)) {
+              missingPeerIds.add(peerId);
+            }
+          } else if (invEmail.isNotEmpty || pName.isNotEmpty) {
+            if (invLower.isNotEmpty && (invLower == myLowerEmail || knownEmails.contains(invLower))) {
+              continue;
+            }
+            placeholderRows.add(row);
+          }
+        }
+
+        if (missingPeerIds.isNotEmpty) {
+          final missingProfRes = await client
+              .from('profiles')
+              .select('id, display_name, username, email, avatar_url')
+              .inFilter('id', missingPeerIds.toList());
+          for (final p in (missingProfRes as List)) {
+            final pm = p as Map<String, dynamic>;
+            final peerId = pm['id'].toString();
+            final email = pm['email']?.toString() ?? '';
+            if (email.isNotEmpty) knownEmails.add(email.toLowerCase());
+            knownPeerIds.add(peerId);
+            final name = (pm['display_name']?.toString().trim().isNotEmpty == true)
+                ? pm['display_name'].toString().trim()
+                : (pm['username']?.toString() ?? (email.isNotEmpty ? email : 'Group Member'));
+            result.add(
+              SplitFriend.fromJson(
+                {
+                  'id': 'group_peer_$peerId',
+                  'user_id': user.id,
+                  'friend_id': peerId,
+                  'friend_name': name,
+                  'contact_info': email,
+                  'status': 'accepted',
+                  'resolved_name': name,
+                  'resolved_username': pm['username'],
+                  'resolved_email': pm['email'],
+                  'avatar_url': pm['avatar_url'],
+                },
+                currentUserId: user.id,
+                currentUserEmail: userEmail,
+              ),
+            );
+          }
+        }
+
+        // Also surface invited / placeholder group members (whose user_id is still null)
+        for (final row in placeholderRows) {
+          final rowId = row['id']?.toString() ?? '';
+          final invEmail = row['invited_email']?.toString().trim() ?? '';
+          final invLower = invEmail.toLowerCase();
+          final pName = row['placeholder_name']?.toString().trim() ?? '';
+          if (invLower.isNotEmpty && knownEmails.contains(invLower)) continue;
+          if (invLower.isNotEmpty) knownEmails.add(invLower);
+
+          String resolvedName = pName.isNotEmpty
+              ? pName
+              : (invEmail.contains('@') ? invEmail.split('@').first : invEmail);
+          String? resolvedId;
+          String? resolvedUsername;
+          String? avatarUrl;
+
+          if (invEmail.contains('@')) {
+            try {
+              final prof = await client
+                  .from('profiles')
+                  .select('id, display_name, username, avatar_url')
+                  .ilike('email', invEmail)
+                  .maybeSingle();
+              if (prof != null) {
+                resolvedId = prof['id']?.toString();
+                if (resolvedId != null && (resolvedId == user.id || knownPeerIds.contains(resolvedId))) {
+                  continue;
+                }
+                if (resolvedId != null) knownPeerIds.add(resolvedId);
+                final disp = prof['display_name']?.toString().trim() ?? '';
+                if (disp.isNotEmpty) resolvedName = disp;
+                resolvedUsername = prof['username']?.toString();
+                avatarUrl = prof['avatar_url']?.toString();
+              }
+            } catch (_) {}
+          }
+
+          result.add(
+            SplitFriend.fromJson(
+              {
+                'id': 'group_member_$rowId',
+                'user_id': user.id,
+                'friend_id': resolvedId ?? '',
+                'friend_name': resolvedName,
+                'contact_info': invEmail,
+                'status': 'accepted',
+                'resolved_name': resolvedName,
+                'resolved_username': resolvedUsername ?? (invEmail.isNotEmpty ? invEmail : null),
+                'resolved_email': invEmail.isNotEmpty ? invEmail : null,
+                'avatar_url': avatarUrl,
+              },
+              currentUserId: user.id,
+              currentUserEmail: userEmail,
+            ),
+          );
+        }
+      }
+    } catch (_) {}
+
+    return result;
+  } catch (_) {
+    return [];
+  }
+});
+
+/// Chat message stored in `split_activity` with `action = 'chat_message'`.
+class GroupChatMessage {
+  final String id;
+  final String groupId;
+  final String senderId;
+  final String senderName;
+  final String text;
+  final List<String> mentions;
+  final DateTime createdAt;
+
+  const GroupChatMessage({
+    required this.id,
+    required this.groupId,
+    required this.senderId,
+    required this.senderName,
+    required this.text,
+    required this.mentions,
+    required this.createdAt,
+  });
+
+  factory GroupChatMessage.fromJson(Map<String, dynamic> json) {
+    final details = (json['details'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final rawMentions = details['mentions'];
+    final mentions = rawMentions is List
+        ? rawMentions.map((e) => e.toString()).where((s) => s.isNotEmpty).toList()
+        : const <String>[];
+    return GroupChatMessage(
+      id: json['id']?.toString() ?? '',
+      groupId: json['group_id']?.toString() ?? '',
+      senderId: json['actor_id']?.toString() ?? '',
+      senderName: details['sender_name']?.toString() ?? 'Member',
+      text: details['text']?.toString() ?? '',
+      mentions: mentions,
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
+/// Realtime stream-backed list of chat messages for a Split group.
+final splitGroupChatProvider = FutureProvider.family<List<GroupChatMessage>, String>((ref, groupId) async {
+  final client = ref.read(supabaseClientProvider);
+  if (client == null) return [];
+  _subscribeSplitRealtime(ref, client, const ['split_activity'], () {
+    ref.invalidateSelf();
+  });
+  try {
+    final res = await client
+        .from('split_activity')
+        .select('id, group_id, actor_id, action, details, created_at')
+        .eq('group_id', groupId)
+        .eq('action', 'chat_message')
+        .order('created_at', ascending: true)
+        .limit(200);
+    return (res as List)
+        .map((row) => GroupChatMessage.fromJson(row as Map<String, dynamic>))
+        .toList();
   } catch (_) {
     return [];
   }
@@ -1148,10 +1556,82 @@ final splitActivityProvider = FutureProvider.family<List<SplitActivity>, String?
     ref.invalidateSelf();
   });
   try {
-    var q = client.from('split_activity').select();
+    var q = client
+        .from('split_activity')
+        .select('id, group_id, actor_id, action, details, created_at')
+        .neq('action', 'chat_message');
     if (groupId != null) q = q.eq('group_id', groupId);
-    final res = await q.order('created_at', ascending: false).limit(30);
-    return (res as List).map((a) => SplitActivity.fromJson(a as Map<String, dynamic>)).toList();
+    final res = await q.order('created_at', ascending: false).limit(50);
+    final rawRows = (res as List).cast<Map<String, dynamic>>();
+
+    // Resolve real actor display names & group names from Supabase
+    final actorIds = <String>{};
+    final groupIds = <String>{};
+    for (final row in rawRows) {
+      final aid = row['actor_id']?.toString() ?? '';
+      final gid = row['group_id']?.toString() ?? '';
+      if (aid.isNotEmpty) actorIds.add(aid);
+      if (gid.isNotEmpty) groupIds.add(gid);
+    }
+
+    final actorMap = <String, String>{};
+    if (actorIds.isNotEmpty) {
+      try {
+        final profRes = await client
+            .from('profiles')
+            .select('id, display_name, username, email')
+            .inFilter('id', actorIds.toList());
+        for (final p in (profRes as List)) {
+          final pm = p as Map<String, dynamic>;
+          final id = pm['id']?.toString() ?? '';
+          final name = (pm['display_name']?.toString().trim().isNotEmpty == true)
+              ? pm['display_name'].toString().trim()
+              : (pm['username']?.toString().trim().isNotEmpty == true)
+                  ? pm['username'].toString().trim()
+                  : (pm['email']?.toString().split('@').first ?? '');
+          if (id.isNotEmpty && name.isNotEmpty) actorMap[id] = name;
+        }
+      } catch (_) {}
+    }
+
+    final groupMap = <String, String>{};
+    if (groupIds.isNotEmpty) {
+      try {
+        final grpRes = await client
+            .from('split_groups')
+            .select('id, name')
+            .inFilter('id', groupIds.toList());
+        for (final g in (grpRes as List)) {
+          final gm = g as Map<String, dynamic>;
+          final id = gm['id']?.toString() ?? '';
+          final name = gm['name']?.toString().trim() ?? '';
+          if (id.isNotEmpty && name.isNotEmpty) groupMap[id] = name;
+        }
+      } catch (_) {}
+    }
+
+    final currentUid = client.auth.currentUser?.id;
+    return rawRows.map((row) {
+      final enriched = Map<String, dynamic>.from(row);
+      final aid = row['actor_id']?.toString() ?? '';
+      final gid = row['group_id']?.toString() ?? '';
+      final details = row['details'] is Map
+          ? Map<String, dynamic>.from(row['details'] as Map)
+          : <String, dynamic>{};
+
+      if (gid.isNotEmpty && groupMap.containsKey(gid) && details['group_name'] == null) {
+        details['group_name'] = groupMap[gid];
+      }
+      enriched['details'] = details;
+
+      if (aid.isNotEmpty && aid == currentUid) {
+        enriched['resolved_actor_name'] = 'You';
+      } else if (actorMap.containsKey(aid)) {
+        enriched['resolved_actor_name'] = actorMap[aid];
+      }
+
+      return SplitActivity.fromJson(enriched);
+    }).toList();
   } catch (_) {
     return [];
   }
