@@ -8,9 +8,8 @@ import 'package:unified_app/features/shell/presentation/shell_navigation_provide
 import 'groups_tab_screen.dart';
 import 'friends_tab_screen.dart';
 import 'activity_tab_screen.dart';
-import 'reports_tab_screen.dart';
 
-/// Split Module Root Screen with top horizontal tab pills.
+/// Split Module Root Screen with bottom navigation tabs.
 class SplitShellScreen extends ConsumerWidget {
   const SplitShellScreen({super.key});
 
@@ -18,14 +17,12 @@ class SplitShellScreen extends ConsumerWidget {
     ModuleTabItem(icon: Icons.group_outlined, label: 'Groups'),
     ModuleTabItem(icon: Icons.people_outline_rounded, label: 'Friends'),
     ModuleTabItem(icon: Icons.timeline_rounded, label: 'Activity'),
-    ModuleTabItem(icon: Icons.account_circle_outlined, label: 'Account'),
   ];
 
   static const List<Widget> _tabs = [
     GroupsTabScreen(),
     FriendsTabScreen(),
     ActivityTabScreen(),
-    ReportsTabScreen(),
   ];
 
   @override

@@ -222,6 +222,59 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'Split quick actions',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: p.textSecondary,
+              ),
+            ),
+          ),
+          Material(
+            color: p.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: p.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.receipt_long_outlined, color: p.income),
+                  title: Text(
+                    'Add group expense',
+                    style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                  onTap: () => context.push(Routes.splitAddExpense),
+                ),
+                Divider(height: 1, color: p.border),
+                ListTile(
+                  leading: Icon(Icons.payments_outlined, color: p.accent),
+                  title: Text(
+                    'Settle up balances',
+                    style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                  onTap: () => context.push(Routes.splitSettleUp),
+                ),
+                Divider(height: 1, color: p.border),
+                ListTile(
+                  leading: Icon(Icons.group_add_outlined, color: p.textSecondary),
+                  title: Text(
+                    'Join group with invite code',
+                    style: GoogleFonts.inter(color: p.textPrimary, fontWeight: FontWeight.w500),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                  onTap: () => context.push(Routes.splitJoin),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
