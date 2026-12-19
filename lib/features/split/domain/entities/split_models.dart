@@ -420,15 +420,30 @@ class SplitActivity {
   });
 
   factory SplitActivity.fromJson(Map<String, dynamic> json) {
+    final rawPayload = json['details'] ?? json['payload'];
+    final payloadMap = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : null;
+    final actorId = (json['actor_id'] ?? json['actor'] ?? '').toString();
+    final actionType = (json['action'] ?? json['type'] ?? 'activity').toString();
+    final resolvedActor = (json['resolved_actor_name'] ??
+            json['actor_name'] ??
+            payloadMap?['actor_name'] ??
+            payloadMap?['sender_name'] ??
+            '')
+        .toString()
+        .trim();
     return SplitActivity(
-      id: json['id'] as String,
-      groupId: json['group_id'] as String?,
-      actor: json['actor'] as String? ?? '',
-      actorName: (json['actor_name'] ?? 'Someone') as String,
-      type: json['type'] as String? ?? 'general',
-      entityId: json['entity_id'] as String?,
-      payload: json['payload'] as Map<String, dynamic>?,
-      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
+      id: json['id']?.toString() ?? '',
+      groupId: json['group_id']?.toString(),
+      actor: actorId,
+      actorName: resolvedActor,
+      type: actionType,
+      entityId: json['entity_id']?.toString(),
+      payload: payloadMap,
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
+          : DateTime.now(),
     );
   }
 }
