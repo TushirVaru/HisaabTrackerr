@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:unified_app/core/supabase/supabase_client.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/money.dart';
 import 'package:unified_app/core/widgets/app_button.dart';
@@ -16,6 +17,7 @@ import 'package:unified_app/features/split/domain/split_logic.dart';
 import '../controllers/split_controller.dart';
 import 'add_expense_screen.dart';
 import 'settle_up_screen.dart';
+import '../widgets/group_chat_tab.dart';
 import '../widgets/split_dialogs.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
@@ -39,7 +41,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -165,18 +167,20 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: p.accent,
-        foregroundColor: p.bg,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Expense'),
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => AddExpenseScreen(groupId: widget.groupId)),
-          );
-        },
-      ),
+      floatingActionButton: _tabController.index == 4
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: p.accent,
+              foregroundColor: p.bg,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Expense'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => AddExpenseScreen(groupId: widget.groupId)),
+                );
+              },
+            ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: ModuleTabBar(
@@ -185,6 +189,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
             ModuleTabItem(icon: Icons.balance_outlined, label: 'Balances'),
             ModuleTabItem(icon: Icons.pie_chart_outline_rounded, label: 'Totals'),
             ModuleTabItem(icon: Icons.group_outlined, label: 'Members'),
+            ModuleTabItem(icon: Icons.forum_outlined, label: 'Chat'),
           ],
           currentIndex: _tabController.index,
           onTabSelected: (index) => _tabController.animateTo(index),
@@ -220,6 +225,12 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
             data: (members) => _buildMembersTab(members),
             loading: () => const LoadingView(),
             error: (err, _) => ErrorView(message: err.toString()),
+          ),
+
+          // 5. CHAT ROOM TAB
+          GroupChatTab(
+            groupId: widget.groupId,
+            members: membersAsync.value ?? const [],
           ),
         ],
       ),
@@ -591,13 +602,61 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
     );
   }
 
+  Future<void> _confirmRemoveMember(SplitGroupMember member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Remove Member', style: TextStyle(color: AppColors.text)),
+        content: Text(
+          'Remove ${member.name} from "${widget.groupName}"?',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove', style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await ref.read(splitControllerProvider.notifier).removeGroupMember(
+          groupId: widget.groupId,
+          memberId: member.id,
+          memberName: member.name,
+        );
+    if (!mounted) return;
+    final actionState = ref.read(splitControllerProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (actionState.successMessage ?? '${member.name} removed')
+              : (actionState.error ?? 'Failed to remove member'),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMembersTab(List<SplitGroupMember> members) {
+    final groups = ref.watch(splitGroupsProvider).value ?? [];
+    final currentGroup = groups.where((g) => g.id == widget.groupId).firstOrNull;
+    final currentUserId = ref.watch(supabaseClientProvider)?.auth.currentUser?.id;
+    final isCreator =
+        currentGroup?.createdBy != null && currentGroup!.createdBy == currentUserId;
+
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: members.length,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final m = members[index];
+        final canRemove = isCreator && m.userId != currentUserId;
         return Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
@@ -608,39 +667,55 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: AppColors.primary.withOpacity(0.15),
-                    child: Text(m.name[0].toUpperCase(), style: const TextStyle(color: AppColors.primaryLight, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.text, fontSize: 15)),
-                      Text(
-                        m.isPlaceholder
-                            ? (m.invitedEmail != null ? 'Invited: ${m.invitedEmail}' : 'Placeholder Member')
-                            : '@${m.username ?? 'user'}',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+              Expanded(
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: AppColors.primary.withOpacity(0.15),
+                      child: Text(m.name[0].toUpperCase(), style: const TextStyle(color: AppColors.primaryLight, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.text, fontSize: 15), overflow: TextOverflow.ellipsis),
+                          Text(
+                            m.isPlaceholder
+                                ? (m.invitedEmail != null ? 'Invited: ${m.invitedEmail}' : 'Placeholder Member')
+                                : '@${m.username ?? 'user'}',
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (m.isPlaceholder)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.partySpecial.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        m.invitedEmail != null ? 'Invited' : 'Placeholder',
+                        style: const TextStyle(color: AppColors.partySpecial, fontSize: 11),
+                      ),
+                    ),
+                  if (canRemove)
+                    IconButton(
+                      tooltip: 'Remove member',
+                      icon: const Icon(Icons.person_remove_outlined, size: 19, color: AppColors.error),
+                      onPressed: () => _confirmRemoveMember(m),
+                    ),
                 ],
               ),
-              if (m.isPlaceholder)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppColors.partySpecial.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    m.invitedEmail != null ? 'Invited' : 'Placeholder',
-                    style: const TextStyle(color: AppColors.partySpecial, fontSize: 11),
-                  ),
-                ),
             ],
           ),
         );
