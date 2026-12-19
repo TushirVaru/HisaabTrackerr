@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/config/env.dart';
 import 'core/services/app_logger.dart';
+import 'core/services/fcm_service.dart';
 import 'core/supabase/supabase_client.dart';
 
 /// Application entry point initializing environment config, logging, and Supabase.
@@ -30,6 +31,12 @@ void main() async {
       await SupabaseService.init();
     } catch (e) {
       debugPrint('Supabase init warning: $e');
+    }
+
+    try {
+      await FcmService.instance.initialize();
+    } catch (e) {
+      debugPrint('FCM init warning: $e');
     }
 
     runApp(
