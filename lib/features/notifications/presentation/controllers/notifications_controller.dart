@@ -1,5 +1,63 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/supabase/supabase_client.dart';
+
+/// Holds the most recent realtime notification received while the app is running.
+final latestRealtimeNotificationProvider = StateProvider<AppNotification?>((ref) => null);
+
+/// Native channel used to surface system tray notifications for Split chat messages.
+const _nativeNotifyChannel = MethodChannel('com.example.unified_hub/native');
+
+/// Subscribes to Supabase Realtime INSERTs on `notifications` for the current user
+/// and triggers both the in-app banner state and a native Android status-bar notification.
+final realtimeNotificationListenerProvider = Provider<void>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final user = client?.auth.currentUser;
+  if (client == null || user == null) return;
+
+  final channel = client
+      .channel('user_notifications_${user.id}')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'notifications',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'user_id',
+          value: user.id,
+        ),
+        callback: (payload) {
+          final record = payload.newRecord;
+          if (record.isEmpty) return;
+          final notif = AppNotification.fromMap(record);
+          ref.read(latestRealtimeNotificationProvider.notifier).state = notif;
+          ref.invalidate(notificationsControllerProvider);
+          final dataMap = record['data'] is Map
+              ? Map<String, dynamic>.from(record['data'] as Map)
+              : const <String, dynamic>{};
+          final isChat = dataMap['type']?.toString() == 'chat_message';
+          final groupIdStr = dataMap['group_id']?.toString() ?? '';
+          final notifId = isChat && groupIdStr.isNotEmpty
+              ? groupIdStr.hashCode & 0x7fffffff
+              : notif.id.hashCode & 0x7fffffff;
+          _nativeNotifyChannel.invokeMethod('showChatNotification', {
+            'title': notif.title.isNotEmpty ? notif.title : 'HisaabTrackerr',
+            'body': notif.body,
+            'groupName': dataMap['group_name']?.toString() ?? notif.title,
+            'senderName': dataMap['sender_name']?.toString() ?? 'Member',
+            'messageText': dataMap['message_text']?.toString() ?? notif.body,
+            'isChat': isChat,
+            'id': notifId,
+          }).catchError((_) {});
+        },
+      )
+      .subscribe();
+
+  ref.onDispose(() {
+    client.removeChannel(channel);
+  });
+});
 
 /// Domain model for an in-app notification from Party or Split modules.
 class AppNotification {
