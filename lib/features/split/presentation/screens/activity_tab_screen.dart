@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import 'package:unified_app/core/theme/app_colors.dart';
+import 'package:unified_app/core/utils/money.dart';
 import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 
@@ -136,9 +137,9 @@ class _ActivityTabScreenState extends ConsumerState<ActivityTabScreen> {
   Widget _buildActivityCard(SplitActivity act) {
     final title = _formatActivityTitle(act);
     final subtext = _formatActivitySubtext(act);
-    final isExpense = act.type == 'expense_created';
-    final isSettlement = act.type == 'settlement_recorded';
-    final isMember = act.type == 'member_added' || act.type == 'friend_added' || act.type == 'group_created';
+    final isExpense = act.type == 'expense_created' || act.type == 'expense_added';
+    final isSettlement = act.type == 'settlement_recorded' || act.type == 'settlement_added';
+    final isRemoved = act.type == 'member_removed' || act.type == 'group_invite_declined';
 
     Color subColor = AppColors.textMuted;
     if (subtext.contains('You owe')) {
@@ -159,13 +160,17 @@ class _ActivityTabScreenState extends ConsumerState<ActivityTabScreen> {
       icon = Icons.payment;
       iconColor = AppColors.income;
       iconBg = AppColors.income.withOpacity(0.12);
+    } else if (isRemoved) {
+      icon = Icons.person_remove_outlined;
+      iconColor = AppColors.expense;
+      iconBg = AppColors.expense.withValues(alpha: 0.12);
     } else {
       icon = Icons.group_add;
       iconColor = const Color(0xFF63B3ED);
       iconBg = const Color(0xFF1A365D);
     }
 
-    final dateStr = DateFormat('d MMM, h:mm a').format(act.createdAt);
+    final dateStr = DateFormat('d MMM, h:mm a').format(act.createdAt.toLocal());
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -228,53 +233,82 @@ class _ActivityTabScreenState extends ConsumerState<ActivityTabScreen> {
 
   String _formatActivityTitle(SplitActivity act) {
     final p = act.payload ?? {};
-    final actor = act.actorName;
+    final actor = act.actorName.isNotEmpty ? act.actorName : 'A member';
+    final grpName = p['group_name']?.toString().trim();
 
-    if (act.type == 'expense_created') {
-      final expName = p['expense_name'] ?? 'an expense';
-      final grpName = p['group_name'];
-      if (grpName != null) {
-        return '$actor added "$expName" in "$grpName".';
-      }
-      return '$actor added "$expName".';
-    } else if (act.type == 'settlement_recorded') {
-      final grpName = p['group_name'];
-      final payer = p['payer_name'];
-      if (grpName != null && payer != null) {
-        return 'You recorded a payment from $payer in "$grpName".';
-      }
-      return '$actor recorded a payment.';
-    } else if (act.type == 'member_added') {
-      final grpName = p['group_name'] ?? 'group';
-      final memberName = p['member_name'];
-      if (memberName != null) {
-        return '$actor added $memberName to the group "$grpName".';
-      }
-      return '$actor added you to the group "$grpName".';
-    } else if (act.type == 'friend_added') {
-      final friendName = p['friend_name'] ?? 'a friend';
-      return 'You added $friendName as a friend to the app.';
-    } else if (act.type == 'group_created') {
-      final grpName = p['group_name'] ?? 'New Group';
-      return '$actor created the group "$grpName".';
+    switch (act.type) {
+      case 'expense_added':
+      case 'expense_created':
+        final expName = (p['description'] ?? p['expense_name'] ?? 'an expense').toString();
+        if (grpName != null && grpName.isNotEmpty) {
+          return '$actor added "$expName" in "$grpName".';
+        }
+        return '$actor added "$expName".';
+      case 'expense_deleted':
+        final expName = (p['description'] ?? p['expense_name'] ?? 'an expense').toString();
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor deleted "$expName" in "$grpName".'
+            : '$actor deleted "$expName".';
+      case 'settlement_added':
+      case 'settlement_recorded':
+        final payer = p['payer_name']?.toString();
+        if (grpName != null && grpName.isNotEmpty && payer != null && payer.isNotEmpty) {
+          return '$actor recorded a payment from $payer in "$grpName".';
+        }
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor recorded a settlement in "$grpName".'
+            : '$actor recorded a payment.';
+      case 'member_joined':
+      case 'joined_via_invite':
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor joined "$grpName".'
+            : '$actor joined the group.';
+      case 'member_added':
+        final memberName = p['member_name']?.toString();
+        if (memberName != null && memberName.isNotEmpty) {
+          return '$actor added $memberName to "${grpName ?? 'group'}".';
+        }
+        return '$actor added a member to "${grpName ?? 'group'}".';
+      case 'member_removed':
+        final memberName = p['member_name']?.toString() ?? 'a member';
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor removed $memberName from "$grpName".'
+            : '$actor removed $memberName from the group.';
+      case 'group_invite_declined':
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor declined the invite to "$grpName".'
+            : '$actor declined a group invite.';
+      case 'friend_added':
+        final friendName = p['friend_name']?.toString() ?? 'a friend';
+        return '$actor added $friendName as a friend.';
+      case 'group_created':
+        return '$actor created the group "${grpName ?? 'New Group'}".';
+      default:
+        final readable = act.type.replaceAll('_', ' ').trim();
+        return grpName != null && grpName.isNotEmpty
+            ? '$actor · $readable in "$grpName"'
+            : '$actor · $readable';
     }
-    return act.payload?['subtext'] ?? '$actor performed an action.';
   }
 
   String _formatActivitySubtext(SplitActivity act) {
     final p = act.payload ?? {};
-    if (p['subtext'] != null) {
-      final sub = p['subtext'].toString();
-      if (sub.startsWith('You owe') || sub.startsWith('You received') || sub.startsWith('You get back')) {
-        return sub;
+    final rawAmount = p['amount'];
+    if (rawAmount != null) {
+      final int paise = rawAmount is int
+          ? rawAmount
+          : (rawAmount is num ? rawAmount.round() : int.tryParse(rawAmount.toString()) ?? 0);
+      if (paise > 0) {
+        final formatted = Money.format(paise);
+        final type = p['status_type']?.toString();
+        if (type == 'owe') return 'You owe $formatted';
+        if (type == 'received') return 'You received $formatted';
+        if (type == 'get_back') return 'You get back $formatted';
+        return formatted;
       }
     }
-    if (p['amount'] != null) {
-      final amt = (p['amount'] as int) / 100;
-      final type = p['status_type'];
-      if (type == 'owe') return 'You owe ₹${amt.toStringAsFixed(2)}';
-      if (type == 'received') return 'You received ₹${amt.toStringAsFixed(2)}';
-      if (type == 'get_back') return 'You get back ₹${amt.toStringAsFixed(2)}';
+    if (p['subtext'] != null) {
+      return p['subtext'].toString();
     }
     return '';
   }
