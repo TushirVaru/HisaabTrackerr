@@ -9,6 +9,7 @@ import 'package:unified_app/features/split/domain/entities/split_models.dart';
 import '../controllers/split_controller.dart';
 
 /// Chronological feed of shared group expenses and settlements.
+/// Real-time chronological activity feed excluding group chat messages.
 class ActivityTabScreen extends ConsumerStatefulWidget {
   const ActivityTabScreen({super.key});
 
