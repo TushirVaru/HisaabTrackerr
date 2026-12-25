@@ -15,6 +15,7 @@ import '../controllers/party_controller.dart';
 import 'party_birthdays_screen.dart';
 
 /// Main dashboard screen for the Party fund and agreement tracker.
+/// Overview dashboard displaying Party obligations, balances, and Who Owes Whom.
 class PartyDashboardScreen extends ConsumerStatefulWidget {
   const PartyDashboardScreen({super.key});
 
