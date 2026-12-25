@@ -9,6 +9,7 @@ import '../controllers/split_controller.dart';
 import '../widgets/split_dialogs.dart';
 
 /// Friends balance summary tab inside the Split module.
+/// Displays linked friends, pending requests, and group co-members with net balances.
 class FriendsTabScreen extends ConsumerStatefulWidget {
   const FriendsTabScreen({super.key});
 
