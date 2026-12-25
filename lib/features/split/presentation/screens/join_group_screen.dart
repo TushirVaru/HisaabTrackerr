@@ -8,6 +8,7 @@ import 'package:unified_app/core/widgets/app_text_field.dart';
 import '../controllers/split_controller.dart';
 import 'group_detail_screen.dart';
 
+/// Handles joining a Split group by invite code or deep link.
 class JoinGroupScreen extends ConsumerStatefulWidget {
   final String? initialCode;
 
