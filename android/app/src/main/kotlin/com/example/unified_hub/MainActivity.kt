@@ -82,6 +82,161 @@ class MainActivity: FlutterActivity() {
                 "ping" -> {
                     result.success("pong")
                 }
+                "hasPartyPassword" -> {
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    result.success(!prefs.getString("password_hash", null).isNullOrEmpty())
+                }
+                "isPartyBiometricEnabled" -> {
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    result.success(prefs.getBoolean("biometric_enabled", false))
+                }
+                "setPartyBiometricEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    prefs.edit().putBoolean("biometric_enabled", enabled).apply()
+                    result.success(true)
+                }
+                "setPartyPassword" -> {
+                    val password = call.argument<String>("password") ?: ""
+                    if (password.length < 4) {
+                        result.success(false)
+                    } else {
+                        val saltBytes = ByteArray(16)
+                        java.security.SecureRandom().nextBytes(saltBytes)
+                        val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
+                        val md = java.security.MessageDigest.getInstance("SHA-256")
+                        val hashHex = md.digest("$saltHex:$password".toByteArray(Charsets.UTF_8))
+                            .joinToString("") { "%02x".format(it) }
+                        val recoveryB64 = android.util.Base64.encodeToString(
+                            password.toByteArray(Charsets.UTF_8),
+                            android.util.Base64.NO_WRAP
+                        )
+                        val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                        prefs.edit()
+                            .putString("password_hash", "$saltHex:$hashHex")
+                            .putString("password_recovery_b64", recoveryB64)
+                            .apply()
+                        result.success(true)
+                    }
+                }
+                "getPartyPasswordForRecovery" -> {
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    val recoveryB64 = prefs.getString("password_recovery_b64", null)
+                    if (recoveryB64.isNullOrEmpty()) {
+                        result.success(null)
+                    } else {
+                        try {
+                            val decoded = String(
+                                android.util.Base64.decode(recoveryB64, android.util.Base64.NO_WRAP),
+                                Charsets.UTF_8
+                            )
+                            result.success(decoded)
+                        } catch (_: Exception) {
+                            result.success(null)
+                        }
+                    }
+                }
+                "clearPartyPassword" -> {
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    prefs.edit()
+                        .remove("password_hash")
+                        .remove("password_recovery_b64")
+                        .putBoolean("biometric_enabled", false)
+                        .apply()
+                    result.success(true)
+                }
+                "verifyPartyPassword" -> {
+                    val password = call.argument<String>("password") ?: ""
+                    val prefs = getSharedPreferences("party_lock_prefs", android.content.Context.MODE_PRIVATE)
+                    val stored = prefs.getString("password_hash", null)
+                    if (stored.isNullOrEmpty() || !stored.contains(":")) {
+                        result.success(false)
+                    } else {
+                        val parts = stored.split(":", limit = 2)
+                        val saltHex = parts[0]
+                        val expectedHex = parts[1]
+                        val md = java.security.MessageDigest.getInstance("SHA-256")
+                        val actualHex = md.digest("$saltHex:$password".toByteArray(Charsets.UTF_8))
+                            .joinToString("") { "%02x".format(it) }
+                        result.success(
+                            java.security.MessageDigest.isEqual(
+                                expectedHex.toByteArray(Charsets.UTF_8),
+                                actualHex.toByteArray(Charsets.UTF_8)
+                            )
+                        )
+                    }
+                }
+                "canUseBiometric" -> {
+                    val km = getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val bm = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+                        val authenticators =
+                            android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                        val canAuth = bm?.canAuthenticate(authenticators) ==
+                            android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+                        result.success(canAuth || km.isDeviceSecure)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        result.success(km.isDeviceSecure)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "authenticateBiometric" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        try {
+                            val cancelSignal = android.os.CancellationSignal()
+                            val executor = mainExecutor
+                            var replied = false
+                            val safeReply: (Boolean) -> Unit = { ok ->
+                                if (!replied) {
+                                    replied = true
+                                    runOnUiThread { result.success(ok) }
+                                }
+                            }
+                            val promptBuilder = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                                .setTitle("Unlock Party Tracker")
+                                .setSubtitle("Use your device biometric or screen lock")
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                // Note: Do NOT call setNegativeButton when DEVICE_CREDENTIAL is included.
+                                promptBuilder.setAllowedAuthenticators(
+                                    android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                        android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                                )
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                promptBuilder.setDeviceCredentialAllowed(true)
+                            } else {
+                                promptBuilder.setNegativeButton("Cancel", executor) { _, _ ->
+                                    safeReply(false)
+                                }
+                            }
+                            val prompt = promptBuilder.build()
+                            prompt.authenticate(
+                                cancelSignal,
+                                executor,
+                                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(authResult: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+                                        safeReply(true)
+                                    }
+                                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                                        android.util.Log.w("PartyBiometric", "Biometric error $errorCode: $errString")
+                                        safeReply(false)
+                                    }
+                                    override fun onAuthenticationFailed() {
+                                        // Allow user to retry biometric
+                                    }
+                                }
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.e("PartyBiometric", "BiometricPrompt failed", e)
+                            result.success(false)
+                        }
+                    } else {
+                        result.success(false)
+                    }
+                }
                 "canDrawOverlays" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         result.success(Settings.canDrawOverlays(this))
