@@ -20,6 +20,7 @@ import 'settle_up_screen.dart';
 import '../widgets/group_chat_tab.dart';
 import '../widgets/split_dialogs.dart';
 
+/// Group detail workspace with Expenses, Balances, Totals, Members, and Chat tabs.
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final String groupId;
   final String groupName;
