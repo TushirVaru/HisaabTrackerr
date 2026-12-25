@@ -10,6 +10,7 @@ import 'group_detail_screen.dart';
 import 'join_group_screen.dart';
 import '../widgets/split_dialogs.dart';
 
+/// Lists all shared expense groups and provides quick group creation/joining.
 class GroupsTabScreen extends ConsumerStatefulWidget {
   const GroupsTabScreen({super.key});
 
