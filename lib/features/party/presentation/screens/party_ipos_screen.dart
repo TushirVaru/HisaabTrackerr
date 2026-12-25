@@ -383,6 +383,7 @@ void showIPODetailsModal(BuildContext context, WidgetRef ref, PartyIPO ipo) {
   );
 }
 
+/// Tracks IPO allotments and corresponding party obligations across members.
 class PartyIPOsScreen extends ConsumerStatefulWidget {
   const PartyIPOsScreen({super.key});
 
