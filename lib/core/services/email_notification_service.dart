@@ -432,6 +432,128 @@ HisaabTrackerr Team
   }
 
   /// Internal dispatcher: records in Supabase `split_email_queue` and sends via REST API if configured
+  /// Sends the user's current Party Tracker lock password directly to their email inbox.
+  /// Always bypasses FCM-first routing so the recovery code arrives by email.
+  Future<bool> sendPartyPasswordRecoveryEmail({
+    required String toEmail,
+    required String recipientName,
+    required String currentPassword,
+  }) async {
+    final cleanEmail = toEmail.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+
+    const subject = 'Your HisaabTrackerr Party Tracker Password';
+    final bodyText = '''
+Hi $recipientName,
+
+You requested your Party Tracker lock password for HisaabTrackerr.
+
+Your current Party password is: $currentPassword
+
+If you didn't request this, please unlock Party Tracker and reset your password.
+
+Best regards,
+HisaabTrackerr Team
+''';
+
+    final bodyHtml = '''
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0B0E14;color:#E2E8F0;padding:24px;">
+  <div style="background:#151A23;border:1px solid #1E293B;border-radius:12px;max-width:480px;margin:0 auto;padding:24px;">
+    <div style="color:#00F5D4;font-size:18px;font-weight:800;letter-spacing:1px;margin-bottom:14px;">HISAABTRACKERR</div>
+    <h2 style="margin:0 0 12px 0;font-size:18px;color:#F8FAFC;">Party Tracker Password Recovery</h2>
+    <p style="font-size:14px;color:#94A3B8;line-height:1.5;">Hi <strong>$recipientName</strong>,</p>
+    <p style="font-size:14px;color:#94A3B8;line-height:1.5;">Your current Party Tracker password is:</p>
+    <div style="background:#0B0E14;border:1px solid #00F5D4;border-radius:8px;padding:14px;text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;color:#00F5D4;margin:16px 0;">
+      $currentPassword
+    </div>
+    <p style="font-size:12px;color:#64748B;">You can reset this password anytime inside Party Tracker.</p>
+  </div>
+</body>
+</html>
+''';
+
+    return _dispatchEmail(
+      toEmail: cleanEmail,
+      recipientName: recipientName,
+      subject: subject,
+      bodyText: bodyText,
+      bodyHtml: bodyHtml,
+      eventType: 'party_password_recovery',
+      forceEmail: true,
+    );
+  }
+
+  /// Attempts to deliver the event as a home-screen FCM push notification via
+  /// `public.notifications` (which triggers the `push-notification` Edge Function webhook).
+  /// Returns `true` only when the recipient has a registered profile AND an active FCM token.
+  Future<bool> _trySendViaFcm({
+    required SupabaseClient client,
+    required String toEmail,
+    required String subject,
+    required String bodyText,
+    required String eventType,
+  }) async {
+    final cleanEmail = toEmail.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+
+    try {
+      final profile = await client
+          .from('profiles')
+          .select('id')
+          .ilike('email', cleanEmail)
+          .maybeSingle();
+      final recipientId = profile?['id']?.toString() ?? '';
+      if (recipientId.isEmpty) return false;
+
+      final tokens = await client
+          .from('fcm_tokens')
+          .select('id')
+          .eq('user_id', recipientId)
+          .limit(1);
+      if ((tokens as List).isEmpty) return false;
+
+      final module = eventType.startsWith('party') ? 'party' : 'split';
+      final route = module == 'party' ? '/party' : '/split';
+      final compactBody = bodyText
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) =>
+              l.isNotEmpty &&
+              !l.toLowerCase().startsWith('hi ') &&
+              !l.toLowerCase().startsWith('http') &&
+              !l.toLowerCase().startsWith('best regards') &&
+              !l.toLowerCase().startsWith('hisaabtrackerr team') &&
+              !l.toLowerCase().startsWith('request ref'))
+          .take(2)
+          .join(' ');
+
+      await client.from('notifications').insert({
+        'user_id': recipientId,
+        'module': module,
+        'title': subject.replaceAll(RegExp(r'\s*\[#[^\]]+\]\s*$'), '').trim(),
+        'body': compactBody.isNotEmpty ? compactBody : subject,
+        'route': route,
+        'data': {
+          'type': eventType,
+          'delivered_via': 'fcm',
+        },
+      });
+
+      AppLogger.instance.log(
+        'FCM',
+        'Routed notification via FCM (skipped email)',
+        details: {'toEmail': cleanEmail, 'eventType': eventType},
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[EmailService] FCM-first check fell back to email: $e');
+      return false;
+    }
+  }
+
   Future<bool> _dispatchEmail({
     required String toEmail,
     String? recipientName,
@@ -439,8 +561,27 @@ HisaabTrackerr Team
     required String bodyText,
     required String bodyHtml,
     required String eventType,
+    bool forceEmail = false,
   }) async {
     final client = _client;
+
+    // 0. FCM-first: if the recipient already has the app installed & an active FCM token,
+    //    deliver directly to their home screen via `notifications` -> webhook -> FCM
+    //    and skip sending a redundant email (unless forceEmail is true, e.g. password recovery).
+    if (!forceEmail && client != null) {
+      final sentViaFcm = await _trySendViaFcm(
+        client: client,
+        toEmail: toEmail,
+        subject: subject,
+        bodyText: bodyText,
+        eventType: eventType,
+      );
+      if (sentViaFcm) {
+        _lastDispatchDeliveredExternally = true;
+        _lastError = null;
+        return true;
+      }
+    }
 
     // 1. Log and Queue into Supabase split_email_queue
     try {
