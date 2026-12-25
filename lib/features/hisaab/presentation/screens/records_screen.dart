@@ -15,6 +15,7 @@ import '../widgets/filter_transactions_sheet.dart';
 import '../widgets/hisaab_export_dialog.dart';
 
 /// Ledger screen displaying monthly cashflow totals and grouped daily records.
+/// Main Hisaab ledger records screen displaying cashflow summary and daily transactions.
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen({super.key});
 
