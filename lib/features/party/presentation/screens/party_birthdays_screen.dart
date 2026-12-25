@@ -124,6 +124,7 @@ void showAddBirthdayDialog(BuildContext context, WidgetRef ref) {
   );
 }
 
+/// Manages member birthdays and birthday party tracking for the Party module.
 class PartyBirthdaysScreen extends ConsumerStatefulWidget {
   const PartyBirthdaysScreen({super.key});
 
