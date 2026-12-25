@@ -8,6 +8,7 @@ import 'package:unified_app/core/widgets/app_text_field.dart';
 import 'package:unified_app/core/widgets/loading_view.dart';
 import '../controllers/split_controller.dart';
 
+/// Records a settlement payment between two members in a Split group.
 class SettleUpScreen extends ConsumerStatefulWidget {
   final String groupId;
   final String? prefillPayerId;
