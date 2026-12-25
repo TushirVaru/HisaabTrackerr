@@ -11,6 +11,7 @@ import 'package:unified_app/features/split/domain/split_logic.dart';
 import '../controllers/split_controller.dart';
 
 /// Screen for recording a new shared expense within a Split group.
+/// Form screen for recording and splitting a new shared group expense.
 class AddExpenseScreen extends ConsumerStatefulWidget {
   final String groupId;
 
