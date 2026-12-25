@@ -10,11 +10,18 @@ import 'party_birthdays_screen.dart';
 import 'party_ipos_screen.dart';
 import 'party_history_screen.dart';
 import 'party_rules_screen.dart';
+import '../widgets/party_lock_gate.dart';
 
 /// Root shell screen for the Party module with bottom navigation tabs.
-class PartyShellScreen extends ConsumerWidget {
+class PartyShellScreen extends ConsumerStatefulWidget {
   const PartyShellScreen({super.key});
 
+  @override
+  ConsumerState<PartyShellScreen> createState() => _PartyShellScreenState();
+}
+
+class _PartyShellScreenState extends ConsumerState<PartyShellScreen>
+    with WidgetsBindingObserver {
   static const List<ModuleTabItem> _tabItems = [
     ModuleTabItem(icon: Icons.dashboard_outlined, label: 'Dashboard'),
     ModuleTabItem(icon: Icons.cake_outlined, label: 'Birthdays'),
@@ -32,7 +39,26 @@ class PartyShellScreen extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      ref.read(partyLockUnlockedProvider.notifier).state = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final p = context.palette;
     final authState = ref.watch(authControllerProvider);
     if (authState.status != AuthStatus.authenticated) {
@@ -43,6 +69,11 @@ class PartyShellScreen extends ConsumerWidget {
           description: 'Enforce the Friends Group Agreement for 3 friends: IPO parties, birthdays, and special parties.',
         ),
       );
+    }
+
+    final isUnlocked = ref.watch(partyLockUnlockedProvider);
+    if (!isUnlocked) {
+      return const PartyLockGate();
     }
 
     final localIndex = ref.watch(moduleNavProvider).partyLocalIndex.clamp(0, _tabs.length - 1);
