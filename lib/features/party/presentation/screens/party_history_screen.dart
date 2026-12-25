@@ -11,6 +11,7 @@ import 'package:unified_app/features/party/domain/entities/party_models.dart';
 import '../controllers/party_controller.dart';
 
 /// Chronological ledger of settled Party cycles and fund distributions.
+/// Displays settled and historical Party events with filterable sub-tabs.
 class PartyHistoryScreen extends ConsumerStatefulWidget {
   const PartyHistoryScreen({super.key});
 
