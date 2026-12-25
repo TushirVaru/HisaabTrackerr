@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../party/presentation/widgets/party_lock_gate.dart';
 import 'global_bottom_bar.dart';
 
 /// Root shell widget hosting the active branch and [GlobalBottomBar].
@@ -25,6 +26,12 @@ class ShellScreen extends ConsumerWidget {
       bottomNavigationBar: GlobalBottomBar(
         currentIndex: globalIndex,
         onTabSelected: (index) {
+          final isGoingToParty = index == 2;
+          ref.read(partyTabActiveProvider.notifier).state = isGoingToParty;
+          // Re-lock Party Tracker every time the user leaves the Party tab.
+          if (!isGoingToParty && navigationShell.currentIndex == 2) {
+            ref.read(partyLockUnlockedProvider.notifier).state = false;
+          }
           navigationShell.goBranch(
             index,
             initialLocation: index == navigationShell.currentIndex,
