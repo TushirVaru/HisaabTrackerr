@@ -88,6 +88,7 @@ void showSetBudgetDialog(
 }
 
 /// Swiss-Editorial Budgets Screen: open-canvas remaining hero + grouped category limits sheet.
+/// Manages monthly spending limits per category with progress tracking.
 class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
 
