@@ -11,6 +11,7 @@ import '../controllers/accounts_controller.dart';
 import '../widgets/hisaab_icon_helper.dart';
 
 /// Screen for creating or editing an expense, income, or transfer record.
+/// Form screen for manually recording or editing a Hisaab transaction.
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionRecord? existingRecord;
   final String? initialType;
