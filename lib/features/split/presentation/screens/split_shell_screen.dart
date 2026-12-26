@@ -10,6 +10,7 @@ import 'friends_tab_screen.dart';
 import 'activity_tab_screen.dart';
 
 /// Split Module Root Screen with bottom navigation tabs.
+/// Root shell for the Split module hosting Groups, Friends, and Activity tabs.
 class SplitShellScreen extends ConsumerWidget {
   const SplitShellScreen({super.key});
 
