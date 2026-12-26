@@ -179,6 +179,7 @@ void showAddCategoryDialog(
 }
 
 /// Swiss-Editorial Categories Screen with grouped inset sheets.
+/// Manages income and expense categories, icons, visibility, and sort order.
 class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({super.key});
 
