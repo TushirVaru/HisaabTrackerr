@@ -13,6 +13,7 @@ import '../controllers/notifications_controller.dart';
 import '../controllers/transaction_alert_provider.dart';
 
 /// Notification center displaying module alerts and transaction popups.
+/// Displays real-time in-app notifications across Split and Party modules.
 class NotificationCenterScreen extends ConsumerStatefulWidget {
   const NotificationCenterScreen({super.key});
 
