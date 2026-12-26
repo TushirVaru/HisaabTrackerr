@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Hisaab placeholder screen - will implement in Phase 1
+/// Lightweight placeholder view for upcoming Hisaab sub-screens.
 class HisaabPlaceholderScreen extends StatelessWidget {
   const HisaabPlaceholderScreen({super.key});
 
