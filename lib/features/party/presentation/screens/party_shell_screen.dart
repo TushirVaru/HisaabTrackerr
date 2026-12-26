@@ -13,6 +13,7 @@ import 'party_rules_screen.dart';
 import '../widgets/party_lock_gate.dart';
 
 /// Root shell screen for the Party module with bottom navigation tabs.
+/// Protected shell screen for Party Tracker gated by [PartyLockGate].
 class PartyShellScreen extends ConsumerStatefulWidget {
   const PartyShellScreen({super.key});
 
