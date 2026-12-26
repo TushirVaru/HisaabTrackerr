@@ -3,6 +3,7 @@ import '../../../core/theme/app_colors.dart';
 import 'nav_pill_item.dart';
 
 /// Persistent bottom navigation bar switching between top-level app modules.
+/// Primary bottom navigation bar switching between Hisaab, Split, Party, and Profile.
 class GlobalBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
