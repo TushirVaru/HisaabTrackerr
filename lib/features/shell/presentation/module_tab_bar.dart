@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Descriptor for a single tab item rendered inside [ModuleTabBar].
+/// Metadata descriptor for a tab inside [ModuleTabBar].
 class ModuleTabItem {
   final IconData icon;
   final String label;
