@@ -15,6 +15,7 @@ import 'accounts_screen.dart';
 import 'categories_screen.dart';
 
 /// Root shell screen for the Hisaab module with bottom navigation tabs.
+/// Root Hisaab module shell switching between MyMoney, Analysis, Budgets, Accounts, and Categories.
 class HisaabHomeScreen extends ConsumerWidget {
   const HisaabHomeScreen({super.key});
 
