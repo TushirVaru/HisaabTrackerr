@@ -139,6 +139,7 @@ void showAddAccountDialog(BuildContext context, WidgetRef ref, [Account? existin
 }
 
 /// Swiss-Editorial Accounts Screen with respected bank/card icons and add/remove support.
+/// Manages bank accounts, wallets, credit/debit cards, and opening balances.
 class AccountsScreen extends ConsumerStatefulWidget {
   const AccountsScreen({super.key});
 
