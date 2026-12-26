@@ -3,6 +3,7 @@ import '../../../core/theme/app_colors.dart';
 import 'nav_pill_item.dart';
 
 /// Tab descriptor for [LocalBottomBar].
+/// Metadata descriptor for an item rendered inside [LocalBottomBar].
 class LocalTabItem {
   final IconData icon;
   final String label;
