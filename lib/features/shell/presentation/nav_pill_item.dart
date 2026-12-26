@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Navigation bar item displaying an icon, label, and optional badge count.
+/// Animated navigation pill widget used in module tab bars.
 class NavPillItem extends StatelessWidget {
   final IconData icon;
   final IconData? activeIcon;
