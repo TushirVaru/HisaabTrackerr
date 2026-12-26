@@ -3,6 +3,7 @@ import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/features/hisaab/platform/hisaab_native_bridge.dart';
 
 /// Hisaab module permission diagnostics and device integration settings screen.
+/// Configures SMS detection, overlay permissions, battery settings, and daily alarms.
 class HisaabSettingsScreen extends StatefulWidget {
   const HisaabSettingsScreen({super.key});
 
