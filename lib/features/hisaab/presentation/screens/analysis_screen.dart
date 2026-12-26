@@ -11,6 +11,7 @@ import '../controllers/records_controller.dart';
 import '../widgets/hisaab_export_dialog.dart';
 
 /// Monthly spending and income breakdown screen with category donut chart.
+/// Displays category-wise spending analytics and cashflow breakdowns.
 class AnalysisScreen extends ConsumerStatefulWidget {
   const AnalysisScreen({super.key});
 
