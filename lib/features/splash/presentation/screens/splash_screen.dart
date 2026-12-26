@@ -4,6 +4,7 @@ import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/widgets/app_logo.dart';
 
 /// Animated launch splash screen with staggered monogram and wordmark reveal.
+/// Animated startup splash screen shown briefly during app initialization.
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onCompleted;
   final Duration duration;
