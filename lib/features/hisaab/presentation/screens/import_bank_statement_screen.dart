@@ -15,6 +15,7 @@ import '../controllers/categories_controller.dart';
 import '../controllers/records_controller.dart';
 
 /// Screen for importing, deduplicating, and committing bank statement rows.
+/// Imports transactions from PDF bank statements with duplicate detection.
 class ImportBankStatementScreen extends ConsumerStatefulWidget {
   const ImportBankStatementScreen({super.key});
 
