@@ -3,12 +3,14 @@
 > **Live schema overrides `SETUP_SUPABASE.sql`.** No `party_*` tables will be created. This document records verified live findings and proposes how to map every Party read/write onto the existing legacy tables. **Awaiting owner approval before any code or DB change.**
 
 ## 0. Critical Question First: Is the Old PartyTracker Website / Scheduled Job Still Live?
-The live database contains:
-- `public.users` (with `password_hash`, `failed_logins`, `locked_until`, `must_change_credentials`, `slot` 1–3 + `admin`)
-- `public.otps` (`code_hash`, `expires_at`, `attempts`, `used_at`)
-- `public.job_state` (`last_run_date`, `email_log`)
+> **CONFIRMED BY OWNER: YES — ACTIVE.**
+> The old PartyTracker website and/or scheduled job (`job_state`, `otps`, `users`) **is actively using this database**.
 
-If the old PartyTracker website or cron/scheduled job is **still using this database**, Phase 1 RLS tightening and any Party write changes **must keep its schema and expected column values intact** (including `users.id`, `obligations.amount` in rupees, and `persons.votes` format).
+**Hard constraints for Phase 1 and Phase 2:**
+- Do **NOT** rename, drop, or alter existing columns, types, constraints, or rupee units on `users`, `persons`, `obligations`, `ipos`, `applications`, `rules_config`, `audit_logs`, `otps`, or `job_state`.
+- Do **NOT** change the shape of `persons.votes` or `obligations.amount` (rupees).
+- Any identity bridge column added to `public.users` (e.g., nullable `auth_user_id`) must be strictly **additive** so existing website/job queries keep working unchanged.
+- **Before revoking `anon`/`authenticated` grants or tightening RLS in Phase 1:** confirm which credential/role the old PartyTracker website and scheduled job use (`service_role`, direct Postgres, or `anon`). (`service_role` and direct Postgres bypass RLS; `anon` would break.)
 
 ---
 
