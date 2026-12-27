@@ -42,6 +42,24 @@
    from information_schema.routines
    where routine_schema = 'public'
    order by routine_name;
+
+   -- 5. Tables with RLS enabled or disabled (catches tables with security off!)
+   select relname, relrowsecurity from pg_class
+   where relnamespace = 'public'::regnamespace and relkind = 'r'
+   order by relname;
+
+   -- 6. Exact column types in public schema
+   select table_name, column_name, data_type from information_schema.columns
+   where table_schema = 'public'
+   order by table_name, ordinal_position;
+
+   -- 7. Constraints & FK cascade rules (shows what gets deleted with a member)
+   select conrelid::regclass, pg_get_constraintdef(oid) from pg_constraint
+   where connamespace = 'public'::regnamespace
+   order by conrelid::regclass::text;
+
+   -- 8. Real Party users (for owner confirmation of members/slots)
+   select id, display_name, role, slot, email from public.users order by slot;
    ```
 3. **In Supabase Dashboard → Integrations → Database Webhooks**, share each webhook's name, table, events, and target URL (do **not** paste secret values).
 4. **In Supabase Dashboard → Edge Functions**, share the **Verify JWT** toggle state (ON/OFF) for each function:
