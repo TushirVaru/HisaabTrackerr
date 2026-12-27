@@ -10,7 +10,11 @@
 - Do **NOT** rename, drop, or alter existing columns, types, constraints, or rupee units on `users`, `persons`, `obligations`, `ipos`, `applications`, `rules_config`, `audit_logs`, `otps`, or `job_state`.
 - Do **NOT** change the shape of `persons.votes` or `obligations.amount` (rupees).
 - Any identity bridge column added to `public.users` (e.g., nullable `auth_user_id`) must be strictly **additive** so existing website/job queries keep working unchanged.
-- **Before revoking `anon`/`authenticated` grants or tightening RLS in Phase 1:** confirm which credential/role the old PartyTracker website and scheduled job use (`service_role`, direct Postgres, or `anon`). (`service_role` and direct Postgres bypass RLS; `anon` would break.)
+- **Confirmed from hosting env-var names (no values viewed):**
+  - Has **`SUPABASE_SERVICE_ROLE_KEY`** (used by Netlify/server Functions — **bypasses RLS**).
+  - Also has **`VITE_SUPABASE_ANON_KEY`** and **`VITE_SUPABASE_URL`** (verify in Phase 1 whether browser JS reads any table directly via `anon`, vs going through Functions).
+  - Also uses `JWT_SECRET`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CLOUDINARY_*`, `APP_URL`.
+  - **Key-rotation warning:** If the Supabase JWT secret / `service_role` key is rotated in Phase 1, update **`SUPABASE_SERVICE_ROLE_KEY`** and **`VITE_SUPABASE_ANON_KEY`** in the old website's hosting settings at the same time so it doesn't go down.
 
 ---
 
