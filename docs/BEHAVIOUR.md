@@ -79,3 +79,4 @@
 | 48 | Party Rules | View agreement rules with live dynamic rupee limits | [ ] | [ ] | [ ] | |
 | 49 | Party Claims & Approvals | Claim an obligation → another member sees Approve button → status updates | [ ] | [ ] | [ ] | |
 | 50 | Party Admin screen | Reachable and updates rule limits | [ ] | [ ] | [ ] | |
+| 51 | Declare special party | Open Party → declare a special party for the current year → creates pending obligation(s) with exact ₹ amount matching `rules_config.special_party_amount` | [ ] | [ ] | [ ] | |
