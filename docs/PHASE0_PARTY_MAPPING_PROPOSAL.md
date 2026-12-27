@@ -1,79 +1,117 @@
-# Phase 0: Party Legacy Schema Audit & Mapping Proposal
+# Phase 0: Party Mapping Specification (Verified From `C:\Work\PartyTracker` Source)
 
-> **Live schema overrides `SETUP_SUPABASE.sql`.** No `party_*` tables will be created. This document records verified live findings and proposes how to map every Party read/write onto the existing legacy tables. **Awaiting owner approval before any code or DB change.**
-
-## 0. Critical Question First: Is the Old PartyTracker Website / Scheduled Job Still Live?
-> **CONFIRMED BY OWNER: YES — ACTIVE.**
-> The old PartyTracker website and/or scheduled job (`job_state`, `otps`, `users`) **is actively using this database**.
-
-**Hard constraints for Phase 1 and Phase 2:**
-- Do **NOT** rename, drop, or alter existing columns, types, constraints, or rupee units on `users`, `persons`, `obligations`, `ipos`, `applications`, `rules_config`, `audit_logs`, `otps`, or `job_state`.
-- Do **NOT** change the shape of `persons.votes` or `obligations.amount` (rupees).
-- Any identity bridge column added to `public.users` (e.g., nullable `auth_user_id`) must be strictly **additive** so existing website/job queries keep working unchanged.
-- **Confirmed from hosting env-var names (no values viewed):**
-  - Has **`SUPABASE_SERVICE_ROLE_KEY`** (used by Netlify/server Functions — **bypasses RLS**).
-  - Also has **`VITE_SUPABASE_ANON_KEY`** and **`VITE_SUPABASE_URL`** (verify in Phase 1 whether browser JS reads any table directly via `anon`, vs going through Functions).
-  - Also uses `JWT_SECRET`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CLOUDINARY_*`, `APP_URL`.
-  - **Key-rotation warning:** If the Supabase JWT secret / `service_role` key is rotated in Phase 1, update **`SUPABASE_SERVICE_ROLE_KEY`** and **`VITE_SUPABASE_ANON_KEY`** in the old website's hosting settings at the same time so it doesn't go down.
+> **Status:** Proposal only — **NOT approved yet.** Zero code or database changes made.
+> **Source read (read-only):** `C:\Work\PartyTracker\supabase-schema.sql`, `netlify/functions/api.ts`, `netlify/functions/daily-job.ts`, and `src/lib/supabase.ts`.
 
 ---
 
-## 1. Verified Identity Gap: `public.users.id` vs `auth.users.id` (`profiles.id`)
-Read-only comparison against live Supabase:
-- `public.users`: **4 rows** (`admin` with `slot = null`, plus `member` slots `1`, `2`, `3`).
-- `public.profiles`: **3 rows**.
-- **ID overlap: 0 of 4.** Every single `public.users.id` returned `id_matches_profiles = False`.
+## 1. Database Keys Used by the Old PartyTracker Website
 
-Therefore, **assuming `auth.uid() == public.users.id` is broken** for every Party write and RLS rule.
+| Context | File | Key Used | RLS Impact |
+|---|---|---|---|
+| **Server API** | `netlify/functions/api.ts:17–24` | `SUPABASE_SERVICE_ROLE_KEY` (with fallback chain down to `VITE_SUPABASE_ANON_KEY`) — **confirmed present in Netlify env vars** | `service_role` **bypasses RLS** |
+| **Scheduled Daily Job** | `netlify/functions/daily-job.ts:7–15` | `SUPABASE_SERVICE_ROLE_KEY` (same fallback chain) | `service_role` **bypasses RLS** |
+| **Browser Client** | `src/lib/supabase.ts:1–10` | Creates `supabase` with `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` — **unused anywhere else in `src/`** (all reads/writes go through `/.netlify/functions/api`) | Safe to tighten `anon` / `authenticated` RLS without breaking the website UI |
 
-### Verified Live Money Units
-- `rules_config` sample: `birthday_amount = 50.00`, `special_party_amount = 100.00`, `mainboard_amount = 50.00`, `sme_threshold = 1000.00`, `sme_amount_below = 50.00`, `sme_amount_above = 100.00`, `version = 2`.
-- `obligations` sample: `amount = 50.00` (rupees, NOT paise).
-
----
-
-## 2. Verification of Every Party Write in `party_controller.dart`
-
-| # | Method | Currently writes to | Live table | Verified status |
-|---|---|---|---|---|
-| 1 | `_notifyPartyMembers` (`:36–48`) | Reads `party_members`, falls back to `profiles.limit(30)` | `users` (no `party_members`) | **BROKEN — confirmed.** `party_members` fails with `PGRST205`, caught silently, so it falls back to notifying up to **30 arbitrary app users**. |
-| 2 | `proposePerson` (`:98`) | `party_persons` | `persons` | **BROKEN** (`party_persons` does not exist). |
-| 3 | `votePerson` (`:130`) | `party_person_votes` | `persons.votes` (column on `persons`) | **BROKEN** (`party_person_votes` does not exist). |
-| 4 | `addIPO` (`:155`) | `party_ipos` | `ipos` | **BROKEN** (`party_ipos` does not exist). |
-| 5 | `applyIPO` (`:184`) | `party_applications` | `applications` | **BROKEN** (`party_applications` does not exist). |
-| 6 | `updateApplication` (`:208`) | `party_applications` | `applications` | **BROKEN** (`party_applications` does not exist). |
-| 7 | `claimGiven` (`:231`) | `party_obligation_claims` | *(no live table — check `obligations.status` / `given_at` / `given_by`)* | **BROKEN** (`party_obligation_claims` does not exist). |
-| 8 | `approveGiven` (`:257`) | `party_obligation_approvals` | *(no live table)* | **BROKEN** (`party_obligation_approvals` does not exist). |
-| 9 | `cancelClaim` (`:281`) | `party_obligation_claims` | *(no live table)* | **BROKEN** (`party_obligation_claims` does not exist). |
-| 10 | `declareSpecialParty` (`:301–318`) | `obligations` first (fallback `party_obligations`) | `obligations` | **BROKEN.** Writes `auth.uid()` into `from_user` (doesn't match any `public.users.id`) and `'group'` into `to_user`; fallback writes paise into non-existent `party_obligations`. |
-| 11 | `adminSetObligationStatus` (`:344–356`) | `party_obligations`, `party_audit_logs` | `obligations`, `audit_logs` | **BROKEN** (neither `party_*` table exists). |
-| 12 | `adminUpdateRules` (`:382–397`) | `party_rules`, `party_audit_logs` | `rules_config`, `audit_logs` | **BROKEN** (neither `party_*` table exists). |
+> **Important RLS bug in `C:\Work\PartyTracker\supabase-schema.sql` (lines 209–217):**
+> Every policy reads `CREATE POLICY "Enable all for service role" ON <table> FOR ALL USING (true);` **without `TO service_role`**. In PostgreSQL, omitting `TO` applies the policy to **`PUBLIC`** (including `anon` and `authenticated`).
 
 ---
 
-## 3. Proposed Mapping to Existing Legacy Tables (NO `party_*` Tables Created)
+## 2. Explicit Identity Bridge (NO Email Matching)
 
-### A. Identity Bridge: `auth.users.id` ↔ `public.users.id`
-Recommended **least-invasive** approach (works whether or not the old website is still live):
-1. Add a nullable column `auth_user_id uuid unique references auth.users(id)` on `public.users` (via a reviewed Phase 1 migration), **OR** keep a tiny read-only mapping helper `current_party_user_id()` (`SECURITY DEFINER`, fixed `search_path`) that matches `public.users.email` to the **verified** JWT email (`auth.jwt() ->> 'email'` with `email_confirmed_at IS NOT NULL`).
-2. Add a matching helper `is_party_member()` and `is_party_admin()` used by RLS on **all 9 legacy Party tables** (`users`, `persons`, `obligations`, `ipos`, `applications`, `rules_config`, `audit_logs`, `otps`, `job_state`).
-3. Never expose `users.password_hash`, `otps.code_hash`, or `job_state.email_log` to client roles (`SELECT` column restriction or server-only access).
+Per owner instruction:
+- Add **additive, nullable** column to `public.users`:
+  ```sql
+  ALTER TABLE public.users
+    ADD COLUMN IF NOT EXISTS auth_user_id UUID UNIQUE REFERENCES auth.users(id);
+  ```
+- Backfill the 3 member rows (slots 1, 2, 3) and optional admin row explicitly by ID (one-time reviewed migration after owner confirms `public.users` rows).
+- Helper functions (`SECURITY DEFINER`, fixed `search_path = public`):
+  - `current_party_user_id()` → `SELECT id FROM public.users WHERE auth_user_id = auth.uid()`
+  - `is_party_member()` → `EXISTS (SELECT 1 FROM public.users WHERE auth_user_id = auth.uid() AND role IN ('member', 'admin'))`
+  - `is_party_admin()` → `EXISTS (SELECT 1 FROM public.users WHERE auth_user_id = auth.uid() AND role = 'admin')`
+- **No email matching anywhere.**
 
-### B. Table-by-Table Write Mapping (Exact Rupees Stored in DB)
-| Action | Proposed Live Target | Notes |
-|---|---|---|
-| `_notifyPartyMembers` | Query `public.users` (excluding `admin` or keeping configured slots) mapped to `profiles.id` via verified `email` | **Remove** the `profiles.limit(30)` fallback completely. |
-| `proposePerson` | `public.persons` (`created_by = party_user_id`, `owner_slot`, `birth_day`, `birth_month`, `birth_year`, `status`) | Matches existing live columns. |
-| `votePerson` | Update `public.persons.votes` JSON/array via server RPC (or confirm exact `votes` shape from `pg_constraint` / sample row) | Avoids race conditions between concurrent votes. |
-| `addIPO` | `public.ipos` (`name`, `type`, `expected_allotment_date`, `created_by = party_user_id`) | Matches live columns. |
-| `applyIPO` / `updateApplication` | `public.applications` (`ipo_id`, `user_id = party_user_id`, `status`, `allotment_count`, `profit` in **rupees**) | Stop multiplying/dividing incorrectly across layers. |
-| `claimGiven` / `approveGiven` / `cancelClaim` | Confirm with owner whether to drive via `obligations.status` / `given_at` / `given_by` directly (or defer as new feature) | Live has **no** separate claims/approvals tables. |
-| `declareSpecialParty` | Server RPC inserting into `public.obligations` with `kind = 'special'`, `from_user = party_user_id`, `to_user = <each other member's users.id>`, `amount = rules_config.special_party_amount` (rupees), `year = current IST year` | Matches existing obligation shape (per-member rows in rupees). |
-| `adminSetObligationStatus` | `public.obligations` + `public.audit_logs` (`actor`, `action`, `entity`, `before`, `after`, `reason`) | Admin-only via RLS/RPC. |
-| `adminUpdateRules` | `public.rules_config` (amounts in **rupees**, increment `version`) + `public.audit_logs` | Admin-only via RLS/RPC. |
+### `users.select()` Warning Before Restricting Columns
+- **Old website (`api.ts`, `daily-job.ts`):** Calls `supabase.from('users').select('*')` using `service_role`, which ignores column-level revokes on `anon`/`authenticated`.
+- **Flutter app (`party_controller.dart:579`):** Calls `client.from('users').select()` (all columns including **`password_hash`**, `email`, `failed_logins`, `locked_until`!).
+- **Required order before Phase 1 restricts columns:**
+  1. Update `party_controller.dart:579` to select only safe display columns (`.select('id, username, display_name, role, slot, auth_user_id')`).
+  2. Then run `REVOKE SELECT ON public.users FROM anon, authenticated;` and grant `SELECT (id, username, display_name, role, slot, auth_user_id)` to `authenticated` (or expose via a view/RPC).
 
-## 4. Decisions Needed Before Any Party Code or Migration
-1. Is the old PartyTracker website or scheduled job (`job_state`, `otps`) still active against this database?
-2. Which real `public.users` rows (from query #8 in `PHASE0_BACKEND_INVENTORY.md`) map to your active Supabase Auth accounts?
-3. Do you approve the `auth_user_id` / verified-email mapping helper and the legacy-table write mapping above?
-4. For `claimGiven` / `approveGiven` / `cancelClaim`, should we keep them deferred (Phase 2 report) or map them directly onto `obligations.status`?
+---
+
+## 3. Exact Schema, Shapes, Status Values & Server Writes
+
+### A. `persons` (Birthdays)
+- **Columns:** `id`, `name`, `owner_slot (1|2|3)`, `birth_day (1–31)`, `birth_month (1–12)`, `birth_year`, `date_is_common`, `photo`, `proofs (JSONB[])`, `proof_strength ('strong'|'weak')`, `status ('pending'|'approved'|'rejected')`, `votes (JSONB[])`, `created_by (UUID -> users.id)`, `decided_at`, `created_at`, `updated_at`.
+- **Unique:** `UNIQUE(owner_slot, name)`.
+- **`POST /api/persons` writes:** `status: 'pending'`, `votes: []`, `proof_strength: hasNonText ? 'strong' : 'weak'`, `created_by: req.user.userId` (`users.id`).
+- **Exact `votes` JSONB shape (`api.ts:1278–1282`):**
+  ```json
+  [
+    { "voter_slot": 2, "vote": "yes", "voted_at": "2026-12-27T06:00:00.000Z" }
+  ]
+  ```
+- **Voting rules:**
+  - Owner (`person.owner_slot === slot`) cannot vote (automatic `yesCount = 1`).
+  - Each other slot may vote `'yes'` or `'no'` once while `status === 'pending'`.
+  - `yesCount >= 2` → `status = 'approved'`, `decided_at = now()`, runs `ensureBirthdayObligations()`.
+  - `noCount >= 2` → `status = 'rejected'`, `decided_at = now()`.
+- **Audit entry:** `action: 'create_person'` / `'vote_person'`, `entity: 'person'`, `actor: users.id`.
+
+### B. `ipos` & `applications`
+- **`ipos` columns:** `id`, `name (UNIQUE)`, `type ('mainboard'|'sme')`, `expected_allotment_date (DATE)`, `created_by (UUID -> users.id)`.
+- **`applications` columns:** `id`, `ipo_id (FK -> ipos.id ON DELETE CASCADE)`, `user_id (UUID -> users.id)`, `status ('awaiting'|'allotted'|'not_allotted')`, `allotment_count (INTEGER)`, `profit (NUMERIC(10,2) rupees)`, `status_set_at`, `profit_set_at`.
+- **Unique:** `UNIQUE(ipo_id, user_id)`.
+- **Note:** Flutter currently inserts `'applied'`, which **violates** the `CHECK (status IN ('awaiting', 'allotted', 'not_allotted'))` constraint.
+- **Role rule:** Only `role = 'member'` (slots 1, 2, 3) may apply; `admin` is blocked.
+- **Audit entries:** `create_ipo` (`entity: 'ipo'`), `apply_ipo` / `update_application` (`entity: 'application'`).
+
+### C. `obligations` (All Amounts in RUPEES `NUMERIC(10,2)`)
+- **Columns:** `id`, `kind ('ipo'|'birthday'|'special')`, `ref_id (TEXT)`, `year (INTEGER)`, `from_user (UUID -> users.id)`, `to_user (UUID -> users.id)`, `amount (NUMERIC(10,2) rupees)`, `status ('pending'|'given')`, `given_at`, `given_by (UUID -> users.id)`.
+- **Unique:** `UNIQUE(kind, ref_id, year, from_user, to_user)`.
+- **Exact row generation rules:**
+  - **Birthday (`daily-job.ts`):** `kind = 'birthday'`, `ref_id = "${person.id}-${year}"`, `year = IST year`, 2 rows (`from_user = owner.id`, `to_user = each other member.id`), `amount = rules.birthday_amount`, `status = 'pending'`.
+  - **Special Party (`api.ts:2176–2228`):** Max 1 per user per year. `kind = 'special'`, `ref_id = "special-${user.id}-${year}"`, `year = current year`, 2 rows (`from_user = user.id`, `to_user = each other member.id`), `amount = rules.special_party_amount`, `status = 'pending'`.
+  - **IPO Settlement (`api.ts:1665–1756`):** Runs when all member applications are decided (and SME allotted rows have non-null `profit`).
+    - If `allotted.length === 0` or `notAllotted.length === 0`: deletes pending rows for that IPO.
+    - `amount = type === 'mainboard' ? rules.mainboard_amount : (profit <= rules.sme_threshold ? rules.sme_amount_below : rules.sme_amount_above)`.
+    - 1 row per `(allotted.user_id -> not_allotted.user_id)` with `kind = 'ipo'`, `ref_id = ipoId`, `status = 'pending'`.
+    - Audit: `actor = null`, `action = 'ipo_settlement'`, `entity = 'obligation'`.
+
+### D. `rules_config` (Rupees `NUMERIC(10,2)`)
+- **Columns:** `id`, `birthday_amount` (default `50`), `special_party_amount` (default `100`), `mainboard_amount` (default `50`), `sme_threshold` (default `1000`), `sme_amount_below` (default `50`), `sme_amount_above` (default `100`), `version` (incremented on update), `updated_by (UUID -> users.id)`.
+- **Audit entry:** `actor = admin users.id`, `action = 'admin_update_rules_config'`, `entity = 'rules_config'`, `before`, `after`.
+
+### E. `audit_logs`
+- **Columns:** `id`, `actor (UUID -> users.id, nullable)`, `action (TEXT)`, `entity (TEXT: 'auth'|'user'|'person'|'ipo'|'application'|'obligation'|'rules_config')`, `before (JSONB)`, `after (JSONB)`, `reason (TEXT)`, `created_at`.
+
+### F. Claims & Approvals — **DEFERRED**
+- In the old website (`api.ts:1790–1982`), claims and approvals are **not** stored in separate tables — they are reconstructed by scanning `audit_logs` (`entity = 'obligation'`, `action IN ('party_claim_given', 'party_approval', 'party_claim_rejected', 'party_settled_approved')`). When `totalApprovals >= 2` (or admin approves), `obligations` is updated to `status = 'given'`, `given_at = now()`, `given_by = claim.claimed_by`.
+- **Per owner instruction:** `claimGiven`, `approveGiven`, and `cancelClaim` are **deferred** from the mapping until Phase 2 / explicit approval.
+
+---
+
+## 4. Proposed Mapping for Flutter App (Requires Owner Approval)
+
+| Flutter Action | Proposed Target & Rules |
+|---|---|
+| `proposePerson` | Insert into `persons` (`created_by = current_party_user_id()`, `status = 'pending'`, `votes = []`, `proof_strength`) + `audit_logs` (`create_person`, `person`). |
+| `votePerson` | Server RPC appending `{ voter_slot, vote, voted_at }` into `persons.votes`, rejecting owner or repeat vote, updating `status`/`decided_at` + `audit_logs` (`vote_person`, `person`). |
+| `addIPO` | Insert into `ipos` (`created_by = current_party_user_id()`) + optional `applications` row with `status = 'awaiting'` + `audit_logs`. |
+| `applyIPO` | Insert into `applications` (`user_id = current_party_user_id()`, `status = 'awaiting'`; members only) + `audit_logs`. |
+| `updateApplication` | Update `applications` (`status` in `'allotted'|'not_allotted'`, `allotment_count`, `profit` in **rupees**) + `audit_logs`. *(Settlement RPC can be added after approval.)* |
+| `declareSpecialParty` | Server RPC inserting **2 rows** into `obligations` (`kind = 'special'`, `ref_id = 'special-' || party_uid || '-' || year`, `from_user = party_uid`, `to_user = each other member`, `amount = rules_config.special_party_amount` rupees, `status = 'pending'`). |
+| `adminSetObligationStatus` | Update `obligations` (`status` in `'pending'|'given'`, `given_at`, `given_by`) + `audit_logs` (`mark_given` / `unmark_given`). |
+| `adminUpdateRules` | Update `rules_config` (rupees, `version + 1`, `updated_by = party_uid`) + `audit_logs` (`admin_update_rules_config`). |
+| `_notifyPartyMembers` | Look up `users.auth_user_id` (where `role = 'member'` and `auth_user_id IS NOT NULL`). **Remove `profiles.limit(30)` fallback.** |
+| `claimGiven` / `approveGiven` / `cancelClaim` | **DEFERRED.** |
+| `users` read in `party_controller.dart:579` | Change `.select()` → `.select('id, username, display_name, role, slot, auth_user_id')` **before** revoking `password_hash` from `authenticated`. |
+
+---
+
+## 5. Additional Security Finding Noted From Old Website Source
+*(For Phase 1 awareness only — not touched in Phase 0.)*
+- `api.ts:288–290` contains hardcoded default-password checks (`admin123` / `user123`) that bypass bcrypt when matched, and an offline fallback with hardcoded accounts (`api.ts:220–226`). Flagged for owner review separately from this repo's Phase 1.
