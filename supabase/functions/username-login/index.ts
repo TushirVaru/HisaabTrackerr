@@ -6,20 +6,15 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const WINDOW_MS = 15 * 60 * 1000;
+const WINDOW_SECONDS = 15 * 60;
 const MAX_ATTEMPTS = 15;
-const attempts = new Map<string, number[]>();
 
-function isRateLimited(key: string): boolean {
-  const now = Date.now();
-  const list = (attempts.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (list.length >= MAX_ATTEMPTS) {
-    attempts.set(key, list);
-    return true;
-  }
-  list.push(now);
-  attempts.set(key, list);
-  return false;
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function json(body: Record<string, unknown>, status: number): Response {
@@ -29,9 +24,10 @@ function json(body: Record<string, unknown>, status: number): Response {
   });
 }
 
-/** Rate-limited username + password login.
- *  Looks up the user's email server-side with service_role, signs in via Auth,
- *  and returns the session WITHOUT ever returning the user's email. */
+/** Rate-limited username + password login (Postgres-backed rate limit).
+ *  Works signed out (--no-verify-jwt). Looks up the user's email server-side
+ *  with service_role, signs in via Auth, and returns the session WITHOUT email.
+ *  Unknown user and wrong password return the exact same 401 response. */
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -50,25 +46,43 @@ serve(async (req: Request) => {
     }
 
     const body = await req.json();
-    const rawUsername = typeof body?.username === "string" ? body.username.trim().replace(/^@/, "") : "";
+    const rawUsername =
+      typeof body?.username === "string" ? body.username.trim().replace(/^@/, "") : "";
     const password = typeof body?.password === "string" ? body.password : "";
 
     if (!rawUsername || !password) {
       return json({ error: "Username and password are required." }, 400);
     }
 
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    // Database-backed rate limit keyed by SHA-256(ip:username) — survives cold starts & scales across isolates.
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
       req.headers.get("cf-connecting-ip") ??
       "unknown";
-    const rateKey = `${ip}:${rawUsername.toLowerCase()}`;
-    if (isRateLimited(rateKey)) {
-      return json({ error: "Too many login attempts. Please wait 15 minutes and try again." }, 429);
-    }
+    const bucketKey = await sha256Hex(`${ip}:${rawUsername.toLowerCase()}`);
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
+    const { data: allowed, error: rateErr } = await admin.rpc(
+      "consume_username_login_attempt",
+      {
+        p_bucket_key: bucketKey,
+        p_max_attempts: MAX_ATTEMPTS,
+        p_window_seconds: WINDOW_SECONDS,
+      },
+    );
+
+    if (rateErr) {
+      return json({ error: "Login temporarily unavailable. Please try again." }, 500);
+    }
+    if (!allowed) {
+      return json(
+        { error: "Too many login attempts. Please wait 15 minutes and try again." },
+        429,
+      );
+    }
 
     const { data: profile } = await admin
       .from("profiles")
