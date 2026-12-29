@@ -136,24 +136,32 @@ class AuthController extends Notifier<AuthState> {
       }
 
       String email = emailOrUsername.trim();
+      AuthResponse authResponse;
       if (!email.contains('@')) {
-        final res = await client
-            .from('profiles')
-            .select('email')
-            .eq('username', email)
-            .maybeSingle()
-            .timeout(const Duration(seconds: 8));
-        if (res != null && res['email'] != null) {
-          email = res['email'] as String;
+        // Rate-limited server-side lookup & sign-in; never exposes email to anon client.
+        final fnRes = await client.functions
+            .invoke(
+              'username-login',
+              body: {'username': email, 'password': password},
+            )
+            .timeout(const Duration(seconds: 15));
+        final data = fnRes.data is Map ? Map<String, dynamic>.from(fnRes.data as Map) : const <String, dynamic>{};
+        if (fnRes.status < 200 || fnRes.status >= 300 || data['refresh_token'] == null) {
+          final errMsg = data['error']?.toString() ?? 'Invalid username or password.';
+          state = state.copyWith(status: AuthStatus.unauthenticated, error: errMsg);
+          return false;
         }
+        authResponse = await client.auth
+            .setSession(data['refresh_token'].toString())
+            .timeout(const Duration(seconds: 15));
+      } else {
+        authResponse = await client.auth
+            .signInWithPassword(
+              email: email,
+              password: password,
+            )
+            .timeout(const Duration(seconds: 15));
       }
-
-      final authResponse = await client.auth
-          .signInWithPassword(
-            email: email,
-            password: password,
-          )
-          .timeout(const Duration(seconds: 15));
 
       final user = authResponse.user;
       if (user != null) {

@@ -1,0 +1,115 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_ATTEMPTS = 15;
+const attempts = new Map<string, number[]>();
+
+function isRateLimited(key: string): boolean {
+  const now = Date.now();
+  const list = (attempts.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (list.length >= MAX_ATTEMPTS) {
+    attempts.set(key, list);
+    return true;
+  }
+  list.push(now);
+  attempts.set(key, list);
+  return false;
+}
+
+function json(body: Record<string, unknown>, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+/** Rate-limited username + password login.
+ *  Looks up the user's email server-side with service_role, signs in via Auth,
+ *  and returns the session WITHOUT ever returning the user's email. */
+serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
+
+  try {
+    const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
+    const anonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? "").trim();
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+
+    if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+      return json({ error: "Server configuration missing." }, 500);
+    }
+
+    const body = await req.json();
+    const rawUsername = typeof body?.username === "string" ? body.username.trim().replace(/^@/, "") : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+
+    if (!rawUsername || !password) {
+      return json({ error: "Username and password are required." }, 400);
+    }
+
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      req.headers.get("cf-connecting-ip") ??
+      "unknown";
+    const rateKey = `${ip}:${rawUsername.toLowerCase()}`;
+    if (isRateLimited(rateKey)) {
+      return json({ error: "Too many login attempts. Please wait 15 minutes and try again." }, 429);
+    }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, username, display_name, email")
+      .ilike("username", rawUsername)
+      .limit(1)
+      .maybeSingle();
+
+    if (!profile?.email) {
+      return json({ error: "Invalid username or password." }, 401);
+    }
+
+    const authClient = createClient(supabaseUrl, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const { data: authData, error: authErr } = await authClient.auth.signInWithPassword({
+      email: profile.email,
+      password,
+    });
+
+    if (authErr || !authData.session || !authData.user) {
+      return json({ error: "Invalid username or password." }, 401);
+    }
+
+    // Never return email to the caller.
+    return json(
+      {
+        access_token: authData.session.access_token,
+        refresh_token: authData.session.refresh_token,
+        expires_in: authData.session.expires_in,
+        token_type: authData.session.token_type,
+        user: {
+          id: authData.user.id,
+          username: profile.username,
+          display_name: profile.display_name,
+        },
+      },
+      200,
+    );
+  } catch (err) {
+    return json({ error: String(err) }, 500);
+  }
+});

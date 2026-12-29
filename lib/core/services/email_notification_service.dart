@@ -236,17 +236,22 @@ HisaabTrackerr Team
     );
   }
 
-  /// Sends an expense added notification email in the background
+  /// Sends an expense added notification email in the background.
+  /// Prefer [recipientMemberId] + [groupId] for registered group members so the
+  /// server looks up their email without ever exposing it to the client.
   Future<bool> sendExpenseEmail({
-    required String toEmail,
+    String? toEmail,
+    String? recipientMemberId,
+    String? groupId,
     required String groupName,
     required String description,
     required int totalPaise,
     required String currency,
     required String payerName,
   }) async {
-    final cleanEmail = toEmail.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+    final cleanEmail = (toEmail ?? '').trim();
+    final hasMemberTarget = (recipientMemberId ?? '').trim().isNotEmpty && (groupId ?? '').trim().isNotEmpty;
+    if (!hasMemberTarget && (cleanEmail.isEmpty || !cleanEmail.contains('@'))) return false;
 
     final formattedAmount = (totalPaise / 100).toStringAsFixed(2);
     final subject = 'New Expense in "$groupName": $description (₹$formattedAmount)';
@@ -294,7 +299,9 @@ HisaabTrackerr Team
 ''';
 
     return _dispatchEmail(
-      toEmail: cleanEmail,
+      toEmail: hasMemberTarget ? null : cleanEmail,
+      recipientMemberId: hasMemberTarget ? recipientMemberId!.trim() : null,
+      groupId: hasMemberTarget ? groupId!.trim() : null,
       subject: subject,
       bodyText: bodyText,
       bodyHtml: bodyHtml,
@@ -302,17 +309,22 @@ HisaabTrackerr Team
     );
   }
 
-  /// Sends a settlement confirmation email in the background
+  /// Sends a settlement confirmation email in the background.
+  /// Prefer [recipientMemberId] + [groupId] for registered group members so the
+  /// server looks up their email without ever exposing it to the client.
   Future<bool> sendSettlementEmail({
-    required String toEmail,
+    String? toEmail,
+    String? recipientMemberId,
+    String? groupId,
     required String groupName,
     required String fromName,
     required int amountPaise,
     required String currency,
     required String method,
   }) async {
-    final cleanEmail = toEmail.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
+    final cleanEmail = (toEmail ?? '').trim();
+    final hasMemberTarget = (recipientMemberId ?? '').trim().isNotEmpty && (groupId ?? '').trim().isNotEmpty;
+    if (!hasMemberTarget && (cleanEmail.isEmpty || !cleanEmail.contains('@'))) return false;
 
     final formattedAmount = (amountPaise / 100).toStringAsFixed(2);
     final subject = 'Payment Received in "$groupName": ₹$formattedAmount from $fromName';
@@ -360,7 +372,9 @@ HisaabTrackerr Team
 ''';
 
     return _dispatchEmail(
-      toEmail: cleanEmail,
+      toEmail: hasMemberTarget ? null : cleanEmail,
+      recipientMemberId: hasMemberTarget ? recipientMemberId!.trim() : null,
+      groupId: hasMemberTarget ? groupId!.trim() : null,
       subject: subject,
       bodyText: bodyText,
       bodyHtml: bodyHtml,
@@ -487,73 +501,34 @@ HisaabTrackerr Team
   /// Attempts to deliver the event as a home-screen FCM push notification via
   /// `public.notifications` (which triggers the `push-notification` Edge Function webhook).
   /// Returns `true` only when the recipient has a registered profile AND an active FCM token.
-  Future<bool> _trySendViaFcm({
-    required SupabaseClient client,
-    required String toEmail,
+  /// Builds the JSON request body for the `send-email` Edge Function.
+  static Map<String, dynamic> buildSendEmailPayload({
+    String? toEmail,
+    String? recipientMemberId,
+    String? groupId,
+    String? recipientName,
     required String subject,
     required String bodyText,
+    required String bodyHtml,
     required String eventType,
-  }) async {
-    final cleanEmail = toEmail.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) return false;
-
-    try {
-      final profile = await client
-          .from('profiles')
-          .select('id')
-          .ilike('email', cleanEmail)
-          .maybeSingle();
-      final recipientId = profile?['id']?.toString() ?? '';
-      if (recipientId.isEmpty) return false;
-
-      final tokens = await client
-          .from('fcm_tokens')
-          .select('id')
-          .eq('user_id', recipientId)
-          .limit(1);
-      if ((tokens as List).isEmpty) return false;
-
-      final module = eventType.startsWith('party') ? 'party' : 'split';
-      final route = module == 'party' ? '/party' : '/split';
-      final compactBody = bodyText
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) =>
-              l.isNotEmpty &&
-              !l.toLowerCase().startsWith('hi ') &&
-              !l.toLowerCase().startsWith('http') &&
-              !l.toLowerCase().startsWith('best regards') &&
-              !l.toLowerCase().startsWith('hisaabtrackerr team') &&
-              !l.toLowerCase().startsWith('request ref'))
-          .take(2)
-          .join(' ');
-
-      await client.from('notifications').insert({
-        'user_id': recipientId,
-        'module': module,
-        'title': subject.replaceAll(RegExp(r'\s*\[#[^\]]+\]\s*$'), '').trim(),
-        'body': compactBody.isNotEmpty ? compactBody : subject,
-        'route': route,
-        'data': {
-          'type': eventType,
-          'delivered_via': 'fcm',
-        },
-      });
-
-      AppLogger.instance.log(
-        'FCM',
-        'Routed notification via FCM (skipped email)',
-        details: {'toEmail': cleanEmail, 'eventType': eventType},
-      );
-      return true;
-    } catch (e) {
-      debugPrint('[EmailService] FCM-first check fell back to email: $e');
-      return false;
-    }
+  }) {
+    final useMember = (recipientMemberId ?? '').trim().isNotEmpty && (groupId ?? '').trim().isNotEmpty;
+    return {
+      if (useMember) 'recipientMemberId': recipientMemberId!.trim(),
+      if (useMember) 'groupId': groupId!.trim(),
+      if (!useMember && toEmail != null) 'to': toEmail,
+      if (recipientName != null) 'recipientName': recipientName,
+      'subject': subject,
+      'text': bodyText,
+      'html': bodyHtml,
+      'eventType': eventType,
+    };
   }
 
   Future<bool> _dispatchEmail({
-    required String toEmail,
+    String? toEmail,
+    String? recipientMemberId,
+    String? groupId,
     String? recipientName,
     required String subject,
     required String bodyText,
@@ -562,25 +537,6 @@ HisaabTrackerr Team
     bool forceEmail = false,
   }) async {
     final client = _client;
-
-    // 0. FCM-first: if the recipient already has the app installed & an active FCM token,
-    //    deliver directly to their home screen via `notifications` -> webhook -> FCM
-    //    and skip sending a redundant email (unless forceEmail is true, e.g. password recovery).
-    if (!forceEmail && client != null) {
-      final sentViaFcm = await _trySendViaFcm(
-        client: client,
-        toEmail: toEmail,
-        subject: subject,
-        bodyText: bodyText,
-        eventType: eventType,
-      );
-      if (sentViaFcm) {
-        _lastDispatchDeliveredExternally = true;
-        _lastError = null;
-        return true;
-      }
-    }
-
     _lastDispatchDeliveredExternally = false;
     _lastError = null;
 
@@ -594,14 +550,16 @@ HisaabTrackerr Team
     try {
       final fnRes = await client.functions.invoke(
         'send-email',
-        body: {
-          'to': toEmail,
-          'recipientName': recipientName,
-          'subject': subject,
-          'text': bodyText,
-          'html': bodyHtml,
-          'eventType': eventType,
-        },
+        body: buildSendEmailPayload(
+          toEmail: toEmail,
+          recipientMemberId: recipientMemberId,
+          groupId: groupId,
+          recipientName: recipientName,
+          subject: subject,
+          bodyText: bodyText,
+          bodyHtml: bodyHtml,
+          eventType: eventType,
+        ),
       );
       final ok = fnRes.status >= 200 && fnRes.status < 300;
       _lastDispatchDeliveredExternally = ok;

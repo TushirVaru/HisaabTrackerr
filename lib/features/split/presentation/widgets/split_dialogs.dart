@@ -309,7 +309,7 @@ class _AddFriendSheetState extends ConsumerState<_AddFriendSheet> {
     final q = _searchController.text.trim();
     setState(() => _filterQuery = q);
     _debounce?.cancel();
-    if (q.replaceFirst(RegExp(r'^@'), '').length < 2) {
+    if (q.replaceFirst(RegExp(r'^@'), '').length < 3) {
       setState(() {
         _searchResults = [];
         _isSearching = false;

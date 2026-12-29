@@ -16,6 +16,8 @@ const SINGLE_EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
 interface EmailPayload {
   to?: unknown;
+  recipientMemberId?: unknown;
+  groupId?: unknown;
   recipientName?: unknown;
   subject?: unknown;
   text?: unknown;
@@ -84,12 +86,83 @@ serve(async (req: Request) => {
     }
     const userId = userData.user.id;
 
-    // 2. Validate payload: single recipient only + size limits.
+    // 2. Validate payload: single recipient via either `to` OR (`recipientMemberId` + `groupId`).
     const body = (await req.json()) as EmailPayload;
-    if (typeof body.to !== "string") {
-      return jsonResponse({ ok: false, error: "Recipient 'to' must be a single email string." }, 400);
+    let to = "";
+    let recipientName =
+      typeof body.recipientName === "string"
+        ? body.recipientName.trim().slice(0, MAX_NAME_LENGTH)
+        : "";
+
+    const hasMemberTarget =
+      typeof body.recipientMemberId === "string" &&
+      body.recipientMemberId.trim().length > 0;
+
+    if (hasMemberTarget) {
+      const recipientMemberId = (body.recipientMemberId as string).trim();
+      const groupId = typeof body.groupId === "string" ? body.groupId.trim() : "";
+      if (!groupId) {
+        return jsonResponse({ ok: false, error: "groupId is required with recipientMemberId." }, 400);
+      }
+
+      // Caller must be a member or creator of groupId.
+      const [{ data: callerMember }, { data: groupRow }] = await Promise.all([
+        admin
+          .from("split_group_members")
+          .select("id")
+          .eq("group_id", groupId)
+          .eq("user_id", userId)
+          .limit(1)
+          .maybeSingle(),
+        admin
+          .from("split_groups")
+          .select("created_by")
+          .eq("id", groupId)
+          .maybeSingle(),
+      ]);
+      const isCallerInGroup = Boolean(callerMember?.id) || groupRow?.created_by === userId;
+      if (!isCallerInGroup) {
+        return jsonResponse({ ok: false, error: "Caller is not a member of this group." }, 403);
+      }
+
+      // Recipient must belong to the SAME group.
+      const { data: targetMember } = await admin
+        .from("split_group_members")
+        .select("id, user_id, invited_email, placeholder_name")
+        .eq("id", recipientMemberId)
+        .eq("group_id", groupId)
+        .maybeSingle();
+
+      if (!targetMember) {
+        return jsonResponse({ ok: false, error: "Recipient member not found in group." }, 404);
+      }
+      if (targetMember.user_id && targetMember.user_id === userId) {
+        return jsonResponse({ ok: true, skipped: true }, 200);
+      }
+
+      if (targetMember.user_id) {
+        const { data: authUser } = await admin.auth.admin.getUserById(targetMember.user_id);
+        to = (authUser?.user?.email ?? "").trim();
+      }
+      if (!to && targetMember.invited_email) {
+        to = String(targetMember.invited_email).trim();
+      }
+      if (!recipientName && targetMember.placeholder_name) {
+        recipientName = String(targetMember.placeholder_name).trim().slice(0, MAX_NAME_LENGTH);
+      }
+      if (!to) {
+        return jsonResponse({ ok: true, skipped: true }, 200);
+      }
+    } else {
+      if (typeof body.to !== "string") {
+        return jsonResponse(
+          { ok: false, error: "Provide either a single 'to' email or 'recipientMemberId' + 'groupId'." },
+          400,
+        );
+      }
+      to = body.to.trim();
     }
-    const to = body.to.trim();
+
     if (
       !to ||
       to.length > MAX_EMAIL_LENGTH ||
@@ -110,10 +183,6 @@ serve(async (req: Request) => {
       );
     }
 
-    const recipientName =
-      typeof body.recipientName === "string"
-        ? body.recipientName.trim().slice(0, MAX_NAME_LENGTH)
-        : "";
     const text = typeof body.text === "string" ? body.text : "";
     const html = typeof body.html === "string" ? body.html : text;
     const eventType =
