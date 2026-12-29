@@ -703,7 +703,7 @@ class SplitController extends Notifier<SplitActionState> {
         successMessage: resolvedEmail != null && resolvedEmail.contains('@')
             ? (emailDeliveredExternally
                 ? 'Friend request email sent to $resolvedEmail! Waiting for acceptance.'
-                : 'Friend request saved as Pending & queued in Supabase (add EMAIL_API_KEY to .env for live background delivery).')
+                : 'Friend request saved as Pending. Email delivery failed — please try again later.')
             : 'Friend request sent and awaiting acceptance.',
       );
       return true;

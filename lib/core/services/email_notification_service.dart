@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
@@ -583,133 +581,46 @@ HisaabTrackerr Team
       }
     }
 
-    // 1. Log and Queue into Supabase split_email_queue
-    try {
-      if (client != null) {
-        await client.from('split_email_queue').insert({
-          'to_email': toEmail,
-          'recipient_name': recipientName,
-          'subject': subject,
-          'body_html': bodyHtml,
-          'body_text': bodyText,
-          'event_type': eventType,
-          'status': 'sent',
-          'sent_at': DateTime.now().toIso8601String(),
-        });
-        debugPrint('[EmailService] Logged email to $toEmail for $eventType in Supabase split_email_queue');
-      }
-    } catch (e) {
-      debugPrint('[EmailService] Warning: Could not log to split_email_queue: $e');
-    }
-
-    // 2. If an external API key (e.g. Resend, Brevo, SendGrid) or Webhook is configured, dispatch HTTP POST
     _lastDispatchDeliveredExternally = false;
     _lastError = null;
-    final apiKey = Env.emailApiKey.trim();
-    final apiUrl = Env.emailApiUrl.trim();
 
-    if (apiKey.isNotEmpty || apiUrl.isNotEmpty) {
-      try {
-        final isBrevo = apiKey.startsWith('xkeysib-') || apiUrl.contains('brevo.com');
-        final uri = Uri.parse(
-          apiUrl.isNotEmpty
-              ? apiUrl
-              : (isBrevo ? 'https://api.brevo.com/v3/smtp/email' : 'https://api.resend.com/emails'),
-        );
-
-        final request = await HttpClient().postUrl(uri);
-        request.headers.set('Content-Type', 'application/json');
-
-        Map<String, dynamic> payload;
-
-        if (isBrevo) {
-          // Brevo API header and structure
-          request.headers.set('api-key', apiKey);
-          final senderEmail = Env.emailFrom.contains('<')
-              ? RegExp(r'<([^>]+)>').firstMatch(Env.emailFrom)?.group(1) ?? 'no-reply@hisaabtrackerr.app'
-              : Env.emailFrom;
-          payload = {
-            'sender': {'name': 'HisaabTrackerr', 'email': senderEmail},
-            'to': [
-              {
-                'email': toEmail,
-                if (recipientName != null && recipientName.isNotEmpty) 'name': recipientName,
-              }
-            ],
-            'subject': subject,
-            'htmlContent': bodyHtml,
-            'textContent': bodyText,
-          };
-        } else {
-          // Resend or generic REST API header and structure
-          if (apiKey.isNotEmpty) {
-            request.headers.set('Authorization', 'Bearer $apiKey');
-          }
-          payload = {
-            'from': Env.emailFrom,
-            'to': [toEmail],
-            'subject': subject,
-            'text': bodyText,
-            'html': bodyHtml,
-          };
-        }
-
-        request.add(utf8.encode(jsonEncode(payload)));
-        final response = await request.close();
-        final respBody = await response.transform(utf8.decoder).join();
-        final ok = response.statusCode >= 200 && response.statusCode < 300;
-        if (!ok) {
-          _lastError = 'HTTP ${response.statusCode}: $respBody';
-          debugPrint('[EmailService] External email API error (${response.statusCode}): $respBody');
-        } else {
-          debugPrint('[EmailService] External email API status code: ${response.statusCode}');
-        }
-        AppLogger.instance.log('EMAIL', 'External API dispatch', details: {
-          'to': toEmail,
-          'event': eventType,
-          'status': response.statusCode,
-          if (!ok) 'body': respBody,
-        });
-        _lastDispatchDeliveredExternally = ok;
-        return ok;
-      } catch (e) {
-        debugPrint('[EmailService] Warning: Direct API dispatch error: $e');
-        AppLogger.instance.log('EMAIL', 'Direct API dispatch failed', details: {'error': e.toString()});
-        return false;
-      }
+    if (client == null) {
+      _lastError = 'Supabase client is not initialized.';
+      return false;
     }
 
-    // 3. No EMAIL_API_KEY / EMAIL_API_URL configured in .env -> try Supabase Edge Function `send-email` in background
-    if (client != null) {
-      try {
-        final fnRes = await client.functions.invoke(
-          'send-email',
-          body: {
-            'to': toEmail,
-            'recipientName': recipientName,
-            'subject': subject,
-            'text': bodyText,
-            'html': bodyHtml,
-            'eventType': eventType,
-          },
-        );
-        final ok = fnRes.status >= 200 && fnRes.status < 300;
-        _lastDispatchDeliveredExternally = ok;
-        AppLogger.instance.log('EMAIL', 'Supabase edge function dispatch', details: {
+    // All outbound email goes through the authenticated `send-email` Edge Function.
+    // No EMAIL_API_KEY, no direct Brevo/Resend HTTP call, and no split_email_queue write.
+    try {
+      final fnRes = await client.functions.invoke(
+        'send-email',
+        body: {
           'to': toEmail,
-          'event': eventType,
-          'status': fnRes.status,
-        });
-        return ok;
-      } catch (e) {
-        debugPrint('[EmailService] Edge function send-email unavailable: $e');
-        AppLogger.instance.log('EMAIL', 'Queued in Supabase split_email_queue (no EMAIL_API_KEY / edge function)', details: {
-          'to': toEmail,
-          'event': eventType,
-        });
+          'recipientName': recipientName,
+          'subject': subject,
+          'text': bodyText,
+          'html': bodyHtml,
+          'eventType': eventType,
+        },
+      );
+      final ok = fnRes.status >= 200 && fnRes.status < 300;
+      _lastDispatchDeliveredExternally = ok;
+      if (!ok) {
+        _lastError = 'send-email failed with HTTP ${fnRes.status}';
       }
+      AppLogger.instance.log('EMAIL', 'Supabase send-email dispatch', details: {
+        'event': eventType,
+        'status': fnRes.status,
+      });
+      return ok;
+    } catch (e) {
+      _lastError = e.toString();
+      debugPrint('[EmailService] Edge function send-email failed: $e');
+      AppLogger.instance.log('EMAIL', 'Supabase send-email failed', details: {
+        'event': eventType,
+        'error': e.toString(),
+      });
+      return false;
     }
-
-    return true;
   }
 }

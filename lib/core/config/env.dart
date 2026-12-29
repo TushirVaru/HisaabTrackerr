@@ -21,16 +21,6 @@ class Env {
   static String get partyTrackerApiBaseUrl => _partyTrackerApiBaseUrl;
   static bool get isProduction => _environment == 'prod' || _environment == 'production';
 
-  static String get emailApiKey =>
-      const String.fromEnvironment('EMAIL_API_KEY').isNotEmpty
-          ? const String.fromEnvironment('EMAIL_API_KEY')
-          : (dotenv.isInitialized ? (dotenv.maybeGet('EMAIL_API_KEY') ?? '') : '');
-
-  static String get emailApiUrl =>
-      const String.fromEnvironment('EMAIL_API_URL').isNotEmpty
-          ? const String.fromEnvironment('EMAIL_API_URL')
-          : (dotenv.isInitialized ? (dotenv.maybeGet('EMAIL_API_URL') ?? '') : '');
-
   static String get emailFrom =>
       const String.fromEnvironment('EMAIL_FROM').isNotEmpty
           ? const String.fromEnvironment('EMAIL_FROM')
