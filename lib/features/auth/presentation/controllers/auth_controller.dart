@@ -34,6 +34,7 @@ class AuthState {
   final bool isPartyAdmin;
   final int? partySlot;
   final bool mustChangeCredentials;
+  final bool needsEmailConfirmation;
   final String? error;
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
@@ -47,6 +48,7 @@ class AuthState {
     this.isPartyAdmin = false,
     this.partySlot,
     this.mustChangeCredentials = false,
+    this.needsEmailConfirmation = false,
     this.error,
   });
 
@@ -59,6 +61,7 @@ class AuthState {
     bool? isPartyAdmin,
     int? partySlot,
     bool? mustChangeCredentials,
+    bool? needsEmailConfirmation,
     String? error,
   }) {
     return AuthState(
@@ -70,6 +73,7 @@ class AuthState {
       isPartyAdmin: isPartyAdmin ?? this.isPartyAdmin,
       partySlot: partySlot ?? this.partySlot,
       mustChangeCredentials: mustChangeCredentials ?? this.mustChangeCredentials,
+      needsEmailConfirmation: needsEmailConfirmation ?? this.needsEmailConfirmation,
       error: error,
     );
   }
@@ -147,7 +151,10 @@ class AuthController extends Notifier<AuthState> {
             .timeout(const Duration(seconds: 15));
         final data = fnRes.data is Map ? Map<String, dynamic>.from(fnRes.data as Map) : const <String, dynamic>{};
         if (fnRes.status < 200 || fnRes.status >= 300 || data['refresh_token'] == null) {
-          final errMsg = data['error']?.toString() ?? 'Invalid username or password.';
+          final rawErr = data['error']?.toString() ?? 'Invalid username or password.';
+          final errMsg = data['code'] == 'email_not_confirmed'
+              ? formatSignInErrorMessage('email not confirmed')
+              : formatSignInErrorMessage(rawErr);
           state = state.copyWith(status: AuthStatus.unauthenticated, error: errMsg);
           return false;
         }
@@ -185,7 +192,10 @@ class AuthController extends Notifier<AuthState> {
       );
       return false;
     } on AuthException catch (e) {
-      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.message);
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        error: formatSignInErrorMessage(e.message),
+      );
       return false;
     } catch (e) {
       state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());
@@ -221,6 +231,15 @@ class AuthController extends Notifier<AuthState> {
 
       final user = authResponse.user;
       if (user != null) {
+        if (authResponse.session == null) {
+          // Confirm email is enabled: user must click the verification link before signing in.
+          state = AuthState(
+            status: AuthStatus.unauthenticated,
+            email: user.email ?? email.trim(),
+            needsEmailConfirmation: true,
+          );
+          return true;
+        }
         state = AuthState(
           status: AuthStatus.authenticated,
           userId: user.id,
@@ -238,7 +257,10 @@ class AuthController extends Notifier<AuthState> {
       );
       return false;
     } on AuthException catch (e) {
-      state = state.copyWith(status: AuthStatus.unauthenticated, error: e.message);
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        error: formatSignUpErrorMessage(e.message),
+      );
       return false;
     } catch (e) {
       state = state.copyWith(status: AuthStatus.unauthenticated, error: e.toString());
@@ -307,10 +329,73 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  /// Resends the Supabase Auth sign-up confirmation email.
+  Future<bool> resendConfirmationEmail(String email) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      state = state.copyWith(error: 'Please enter your email address to resend confirmation.');
+      return false;
+    }
+    try {
+      final client = ref.read(supabaseClientProvider);
+      if (client == null) {
+        state = state.copyWith(error: 'Auth backend not configured');
+        return false;
+      }
+      await client.auth
+          .resend(type: OtpType.signup, email: cleanEmail)
+          .timeout(const Duration(seconds: 15));
+      state = state.copyWith(error: null);
+      return true;
+    } on TimeoutException {
+      state = state.copyWith(
+        error: 'Connection timed out. Please check your internet and try again.',
+      );
+      return false;
+    } on AuthException catch (e) {
+      state = state.copyWith(error: e.message);
+      return false;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
   /// Clears any active authentication error message from state.
   void clearError() {
     state = state.copyWith(error: null);
   }
+}
+
+/// Returns true when an Auth error indicates the user has not confirmed their email yet.
+bool isEmailNotConfirmedError(String rawMessage) {
+  final lower = rawMessage.toLowerCase();
+  return lower.contains('email not confirmed') ||
+      lower.contains('confirm your email before signing in');
+}
+
+/// Converts raw Auth sign-in errors into clear, user-facing messages.
+String formatSignInErrorMessage(String rawMessage) {
+  if (isEmailNotConfirmedError(rawMessage)) {
+    return 'Please confirm your email before signing in. Check your inbox or resend the confirmation email.';
+  }
+  return rawMessage;
+}
+
+/// Converts raw Auth signup errors into clear, user-facing messages.
+String formatSignUpErrorMessage(String rawMessage) {
+  final lower = rawMessage.toLowerCase();
+  if (lower.contains('profiles_username_lower_uidx') ||
+      lower.contains('profiles_username_key') ||
+      (lower.contains('username') &&
+          (lower.contains('unique') ||
+              lower.contains('duplicate') ||
+              lower.contains('already') ||
+              lower.contains('taken'))) ||
+      lower.contains('database error saving new user')) {
+    return 'That username is already taken. Please choose a different username.';
+  }
+  return rawMessage;
 }
 
 /// Provider for AuthController

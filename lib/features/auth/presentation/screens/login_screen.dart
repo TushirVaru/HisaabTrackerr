@@ -25,6 +25,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _isResending = false;
+  bool _showResendConfirmation = false;
 
   @override
   void dispose() {
@@ -36,7 +38,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _showResendConfirmation = false;
+    });
 
     final success = await ref.read(authControllerProvider.notifier).signIn(
           _emailController.text.trim(),
@@ -65,12 +70,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         context.go(Routes.hisaab);
       }
     } else {
-      final error = ref.read(authControllerProvider).error;
+      final error = ref.read(authControllerProvider).error ?? 'Sign in failed';
+      setState(() => _showResendConfirmation = isEmailNotConfirmedError(error));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error ?? 'Sign in failed'),
+          content: Text(error),
           backgroundColor: context.palette.expense,
         ),
+      );
+    }
+  }
+
+  Future<void> _resendConfirmation() async {
+    final input = _emailController.text.trim();
+    if (!input.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Enter your email address above to resend the confirmation link.'),
+          backgroundColor: context.palette.expense,
+        ),
+      );
+      return;
+    }
+    setState(() => _isResending = true);
+    final ok = await ref
+        .read(authControllerProvider.notifier)
+        .resendConfirmationEmail(input);
+    if (!mounted) return;
+    setState(() => _isResending = false);
+    if (ok) {
+      AppNotificationBanner.show(
+        context,
+        title: 'Confirmation email sent',
+        message: 'Check $input (and spam) to confirm your account.',
+        icon: Icons.mark_email_read_outlined,
+        accentColor: context.palette.income,
+      );
+    } else {
+      final err = ref.read(authControllerProvider).error ?? 'Could not resend confirmation email.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err), backgroundColor: context.palette.expense),
       );
     }
   }
@@ -176,6 +215,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onPressed: _isLoading ? null : _signIn,
                       isLoading: _isLoading,
                     ),
+                    if (_showResendConfirmation) ...[
+                      const SizedBox(height: 12),
+                      AppButton(
+                        label: 'Resend confirmation email',
+                        variant: AppButtonVariant.outline,
+                        icon: Icons.mark_email_read_outlined,
+                        isLoading: _isResending,
+                        onPressed: _isResending ? null : _resendConfirmation,
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,

@@ -105,6 +105,18 @@ serve(async (req: Request) => {
     });
 
     if (authErr || !authData.session || !authData.user) {
+      // Only reveal unconfirmed status after Supabase verified the password itself.
+      const msg = (authErr?.message ?? "").toLowerCase();
+      if (msg.includes("email not confirmed")) {
+        return json(
+          {
+            error:
+              "Please confirm your email before signing in. Check your inbox or sign in with your email to resend the confirmation link.",
+            code: "email_not_confirmed",
+          },
+          403,
+        );
+      }
       return json({ error: "Invalid username or password." }, 401);
     }
 

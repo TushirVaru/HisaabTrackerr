@@ -24,7 +24,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _isLoading = false;
+  bool _isResending = false;
+  bool _awaitingConfirmation = false;
+  String? _pendingEmail;
   String? _errorMessage;
+  String? _infoMessage;
 
   @override
   void dispose() {
@@ -47,10 +51,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _infoMessage = null;
     });
 
+    final email = _emailController.text.trim();
     final success = await ref.read(authControllerProvider.notifier).signUp(
-          email: _emailController.text.trim(),
+          email: email,
           password: _passwordController.text,
           username: _usernameController.text.trim(),
           displayName: _displayNameController.text.trim(),
@@ -60,6 +66,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     setState(() => _isLoading = false);
 
     if (success) {
+      final authState = ref.read(authControllerProvider);
+      if (authState.needsEmailConfirmation) {
+        setState(() {
+          _awaitingConfirmation = true;
+          _pendingEmail = authState.email ?? email;
+          _infoMessage = 'We sent a confirmation link to ${_pendingEmail!}. Confirm your email, then sign in.';
+        });
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Account created! Welcome to HisaabTrackerr.'),
@@ -73,6 +88,27 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         _errorMessage = error ?? 'Sign up failed. Please try again.';
       });
     }
+  }
+
+  Future<void> _resendConfirmation() async {
+    final targetEmail = _pendingEmail ?? _emailController.text.trim();
+    setState(() {
+      _isResending = true;
+      _errorMessage = null;
+      _infoMessage = null;
+    });
+    final ok = await ref
+        .read(authControllerProvider.notifier)
+        .resendConfirmationEmail(targetEmail);
+    if (!mounted) return;
+    setState(() {
+      _isResending = false;
+      if (ok) {
+        _infoMessage = 'Confirmation email resent to $targetEmail. Check your inbox and spam folder.';
+      } else {
+        _errorMessage = ref.read(authControllerProvider).error ?? 'Could not resend confirmation email.';
+      }
+    });
   }
 
   @override
@@ -133,6 +169,43 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
 
+                if (_infoMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(AppRadii.chip),
+                      border: Border.all(color: AppColors.secondary.withOpacity(0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.mark_email_read_outlined, color: AppColors.secondary, size: 20),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            _infoMessage!,
+                            style: const TextStyle(color: AppColors.text, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                if (_awaitingConfirmation) ...[
+                  AppButton(
+                    label: 'Resend confirmation email',
+                    variant: AppButtonVariant.outline,
+                    isLoading: _isResending,
+                    onPressed: _isResending ? null : _resendConfirmation,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton(
+                    label: 'Back to Sign In',
+                    onPressed: () => context.pop(),
+                  ),
+                ] else ...[
                 // Email
                 AppTextField(
                   controller: _emailController,
@@ -218,6 +291,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     ),
                   ],
                 ),
+                ],
               ],
             ),
           ),
