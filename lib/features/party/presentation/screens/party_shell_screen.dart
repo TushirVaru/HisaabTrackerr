@@ -10,10 +10,15 @@ import 'party_birthdays_screen.dart';
 import 'party_ipos_screen.dart';
 import 'party_history_screen.dart';
 import 'party_rules_screen.dart';
+import '../controllers/party_controller.dart';
+import '../controllers/party_session_controller.dart';
+import '../widgets/party_api_login_view.dart';
 import '../widgets/party_lock_gate.dart';
 
 /// Root shell screen for the Party module with bottom navigation tabs.
-/// Protected shell screen for Party Tracker gated by [PartyLockGate].
+/// Layer 1: App auth (`authControllerProvider`)
+/// Layer 2: Local device lock (`PartyLockGate` — independent from website password)
+/// Layer 3: PartyTracker website API session (`partySessionProvider`)
 class PartyShellScreen extends ConsumerStatefulWidget {
   const PartyShellScreen({super.key});
 
@@ -55,12 +60,34 @@ class _PartyShellScreenState extends ConsumerState<PartyShellScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       ref.read(partyLockUnlockedProvider.notifier).state = false;
+    } else if (state == AppLifecycleState.resumed &&
+        ref.read(partyTabActiveProvider) &&
+        ref.read(partyLockUnlockedProvider) &&
+        ref.read(partySessionProvider).status == PartySessionStatus.authenticated) {
+      _refreshPartyData();
     }
+  }
+
+  void _refreshPartyData() {
+    ref.invalidate(partyObligationsProvider);
+    ref.invalidate(partyPersonsProvider);
+    ref.invalidate(partyIPOsProvider);
+    ref.invalidate(partyRulesProvider);
+    ref.invalidate(partyAuditLogsProvider);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+
+    // Clear the stored PartyTracker JWT if the user signs out of the main app.
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      if (prev?.status == AuthStatus.authenticated &&
+          next.status != AuthStatus.authenticated) {
+        ref.read(partySessionProvider.notifier).signOut();
+      }
+    });
+
     final authState = ref.watch(authControllerProvider);
     if (authState.status != AuthStatus.authenticated) {
       return Scaffold(
@@ -75,6 +102,17 @@ class _PartyShellScreenState extends ConsumerState<PartyShellScreen>
     final isUnlocked = ref.watch(partyLockUnlockedProvider);
     if (!isUnlocked) {
       return const PartyLockGate();
+    }
+
+    final partySession = ref.watch(partySessionProvider);
+    if (partySession.status == PartySessionStatus.loading) {
+      return Scaffold(
+        backgroundColor: p.bg,
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (partySession.status != PartySessionStatus.authenticated) {
+      return const PartyApiLoginView();
     }
 
     final localIndex = ref.watch(moduleNavProvider).partyLocalIndex.clamp(0, _tabs.length - 1);

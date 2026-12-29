@@ -8,14 +8,17 @@ class Env {
   static const String _dartDefineUrl = String.fromEnvironment('BACKEND_URL');
   static const String _dartDefineAnonKey = String.fromEnvironment('BACKEND_ANON_KEY');
   static const String _dartDefineEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
+  static const String _dartDefinePartyApiUrl = String.fromEnvironment('PARTYTRACKER_API_BASE_URL');
 
   static String _backendUrl = '';
   static String _backendAnonKey = '';
   static String _environment = 'dev';
+  static String _partyTrackerApiBaseUrl = '';
 
   static String get backendUrl => _backendUrl;
   static String get backendAnonKey => _backendAnonKey;
   static String get environment => _environment;
+  static String get partyTrackerApiBaseUrl => _partyTrackerApiBaseUrl;
   static bool get isProduction => _environment == 'prod' || _environment == 'production';
 
   static String get emailApiKey =>
@@ -52,5 +55,11 @@ class Env {
     _environment = (_dartDefineEnv.isNotEmpty
         ? _dartDefineEnv
         : (dotenv.isInitialized ? dotenv.maybeGet('ENV') : null) ?? 'dev').trim();
+
+    _partyTrackerApiBaseUrl = (_dartDefinePartyApiUrl.isNotEmpty
+            ? _dartDefinePartyApiUrl
+            : (dotenv.isInitialized ? dotenv.maybeGet('PARTYTRACKER_API_BASE_URL') : null) ?? '')
+        .trim()
+        .replaceAll(RegExp(r'/+$'), '');
   }
 }
