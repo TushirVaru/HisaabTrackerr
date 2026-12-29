@@ -71,7 +71,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         setState(() {
           _awaitingConfirmation = true;
           _pendingEmail = authState.email ?? email;
-          _infoMessage = 'We sent a confirmation link to ${_pendingEmail!}. Confirm your email, then sign in.';
+          _infoMessage =
+              'We sent a confirmation link to ${_pendingEmail!}. Check your inbox and spam folder, confirm your email, then sign in.';
         });
         return;
       }

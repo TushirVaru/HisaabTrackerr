@@ -58,7 +58,7 @@ This plan uses an **expand → migrate → contract** rollout so existing phones
    - In Brevo, create a **new** API key. **Leave the old Brevo key active for now** so older APKs keep sending email until every phone has updated (unless you see evidence of abuse/unauthorized sending, in which case revoke it immediately).
    - Open **Supabase Dashboard → Edge Functions → Secrets** and add/update:
      - `EMAIL_API_KEY` = *(paste your new Brevo API key in the dashboard)*
-     - `EMAIL_FROM` = `HisaabTrackerr <YOUR_VERIFIED_BREVO_SENDER_EMAIL>` *(replace with the exact sender email verified in your Brevo account; no custom domain required)*
+     - `EMAIL_FROM` = `HisaabTrackerr <YOUR_VERIFIED_SENDER>` *(keep this placeholder in the public repo; enter your real Brevo-verified Gmail sender in the dashboard — Brevo will rewrite it to a `brevosend.com` address)*
      - `EMAIL_HOURLY_LIMIT` = `30`
    - *(Note: `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided automatically by Supabase.)*
 
@@ -283,7 +283,7 @@ If a critical bug occurs, distribute the previous APK only with a **higher** `--
 ### Actions
 1. **Configure Custom SMTP (Brevo SMTP)** in **Supabase Dashboard → Authentication → SMTP Settings**:
    - Enable Custom SMTP: **ON**
-   - Sender email: `<YOUR_VERIFIED_BREVO_SENDER_EMAIL>` *(same verified sender as `EMAIL_FROM`)*
+   - Sender email: `HisaabTrackerr <YOUR_VERIFIED_SENDER>` *(keep this placeholder in the public repo; enter your real Brevo-verified Gmail sender in the dashboard — Brevo will rewrite it to a `brevosend.com` address. If the Supabase UI asks for a bare email in the Sender email field, enter just the verified Gmail address there and `HisaabTrackerr` in Sender name.)*
    - Sender name: `HisaabTrackerr`
    - Host: `smtp-relay.brevo.com`
    - Port: `587`
@@ -295,12 +295,18 @@ If a critical bug occurs, distribute the previous APK only with a **higher** `--
      - `hisaabtrackerr://split/join`
      - `hisaabtrackerr://split/friend-request`
    - Set **Site URL** to your real app/info URL (not `localhost`).
-3. **Turn ON Confirm email** in **Supabase Dashboard → Authentication → Sign In / Providers → Email**:
+3. **Send real test emails to a SECOND mailbox BEFORE turning Confirm email ON:**
+   - Because Brevo rewrites Gmail senders to `brevosend.com`, test deliverability to a **different** email address (not your own sender Gmail) first:
+     1. Trigger a real app email via `send-email` (e.g., friend invite or expense notification) to the second mailbox.
+     2. Trigger a Supabase Auth email (e.g., **Reset Password** for a test account on that second mailbox) so Brevo **SMTP** is also tested.
+     3. Confirm **both** arrive in the second mailbox (check **Spam / Junk** too) and note whether they land in Inbox or Spam.
+   - **Do not** turn Confirm email ON until both test emails arrive cleanly.
+4. **Turn ON Confirm email** in **Supabase Dashboard → Authentication → Sign In / Providers → Email**:
    - Enable **Confirm email** → **Save**.
 
 ### Verify (with a fresh test email address)
-1. In the new APK (`248d966`), sign up with a new email and unused username.
-   - Expected: app shows `"We sent a confirmation link to <email>. Confirm your email, then sign in."` with a **Resend confirmation email** button (does **not** navigate into the app as signed in).
+1. In the new APK, sign up with a new email and unused username.
+   - Expected: app shows `"We sent a confirmation link to <email>. Check your inbox and spam folder, confirm your email, then sign in."` with a **Resend confirmation email** button (does **not** navigate into the app as signed in).
 2. Try signing in with that email **before** confirming.
    - Expected: clear message `"Please confirm your email before signing in. Check your inbox or resend the confirmation email."` and a **Resend confirmation email** button.
 3. Try signing in with that **username** + correct password **before** confirming.
