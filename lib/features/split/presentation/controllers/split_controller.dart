@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/app_logger.dart';
 import '../../../../core/services/email_notification_service.dart';
 import '../../../../core/supabase/supabase_client.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/split_models.dart';
 
 /// Immutable mutation state for Split module actions.
@@ -961,15 +962,28 @@ void _subscribeSplitRealtime(
 }
 
 final splitGroupsProvider = FutureProvider<List<SplitGroup>>((ref) async {
+  final userId = ref.watch(authControllerProvider.select((s) => s.userId));
   final client = ref.read(supabaseClientProvider);
-  if (client == null) return [];
+  if (client == null || userId == null || userId.isEmpty) return [];
   _subscribeSplitRealtime(ref, client, const ['split_groups', 'split_group_members'], () {
     ref.invalidateSelf();
   });
   try {
+    final membershipRows = await client
+        .from('split_group_members')
+        .select('group_id')
+        .eq('user_id', userId);
+    final groupIds = (membershipRows as List)
+        .map((r) => (r as Map<String, dynamic>)['group_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (groupIds.isEmpty) return [];
+
     final res = await client
         .from('split_groups')
         .select()
+        .inFilter('id', groupIds)
         .isFilter('deleted_at', null)
         .order('created_at', ascending: false);
     return (res as List).map((g) => SplitGroup.fromJson(g as Map<String, dynamic>)).toList();
@@ -1239,8 +1253,9 @@ final splitGroupChatProvider = FutureProvider.family<List<GroupChatMessage>, Str
 });
 
 final splitActivityProvider = FutureProvider.family<List<SplitActivity>, String?>((ref, groupId) async {
+  final userId = ref.watch(authControllerProvider.select((s) => s.userId));
   final client = ref.read(supabaseClientProvider);
-  if (client == null) return [];
+  if (client == null || userId == null || userId.isEmpty) return [];
   _subscribeSplitRealtime(ref, client, const ['split_activity'], () {
     ref.invalidateSelf();
   });
@@ -1249,7 +1264,14 @@ final splitActivityProvider = FutureProvider.family<List<SplitActivity>, String?
         .from('split_activity')
         .select('id, group_id, actor_id, action, details, created_at')
         .neq('action', 'chat_message');
-    if (groupId != null) q = q.eq('group_id', groupId);
+    if (groupId != null) {
+      q = q.eq('group_id', groupId);
+    } else {
+      final groups = await ref.watch(splitGroupsProvider.future);
+      final memberGroupIds = groups.map((g) => g.id).where((id) => id.isNotEmpty).toList();
+      if (memberGroupIds.isEmpty) return [];
+      q = q.inFilter('group_id', memberGroupIds);
+    }
     final res = await q.order('created_at', ascending: false).limit(50);
     final rawRows = (res as List).cast<Map<String, dynamic>>();
 
