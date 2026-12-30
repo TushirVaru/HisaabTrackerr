@@ -268,7 +268,7 @@ Previous builds used `--split-per-abi`, so Android assigned ABI-prefixed `versio
 > **Warning:** Building without `--split-per-abi` (e.g., `--target-platform android-arm64`) produces `versionCode=1`, which Android **refuses to install** over `2001` (`INSTALL_FAILED_VERSION_DOWNGRADE`). Always use **`--split-per-abi --build-number=2`** (or higher).
 
 ### Actions
-1. **Verify `.env`** points to live `BACKEND_URL`, `BACKEND_ANON_KEY`, and `PARTYTRACKER_API_BASE_URL`, and contains **no** `EMAIL_API_KEY` or `EMAIL_API_URL`.
+1. **Verify `.env`** points to live `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `PARTYTRACKER_API_BASE_URL`, and contains **no** `EMAIL_API_KEY` or `EMAIL_API_URL`.
 2. **Build from commit `82e0f10` or newer** with `--split-per-abi --build-number=2`:
    ```powershell
    cd C:\Work\HTT-GH-PT\HT-GH-PT
