@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:unified_app/core/router/app_router.dart';
 import 'package:unified_app/core/theme/app_colors.dart';
 import 'package:unified_app/core/utils/validators.dart';
 import 'package:unified_app/core/widgets/app_button.dart';
@@ -82,7 +83,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           backgroundColor: AppColors.secondary,
         ),
       );
-      context.go('/');
+      context.go(Routes.hisaab);
     } else {
       final error = ref.read(authControllerProvider).error;
       setState(() {
