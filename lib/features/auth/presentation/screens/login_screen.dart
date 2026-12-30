@@ -64,8 +64,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       if (authState.mustChangeCredentials) {
         context.go(Routes.secureAccount);
-      } else if (context.canPop()) {
-        context.pop();
       } else {
         context.go(Routes.hisaab);
       }
